@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en-GB"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Duck Loop</title>
+<meta name="robots" content="noindex,nofollow"><!-- unlisted until Rahul makes it public -->
+<meta name="description" content="Hold to curl right, let go to curl left. Swim a loop round the lost ducklings.">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Duck Loop"><meta name="theme-color" content="#2a8fa6">
+<style>
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}[hidden]{display:none!important}
+html,body{height:100%;overflow:hidden;background:#17414f;overscroll-behavior:none}
+body{font:500 16px/1.4 ui-rounded,"SF Pro Rounded","Arial Rounded MT Bold",system-ui,sans-serif;color:#17384a;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none;display:grid;place-items:center}
+#stage{position:relative;overflow:hidden;--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px)}
+canvas{display:block}#game{position:absolute;inset:0;touch-action:none}
+button{font:inherit;font-weight:700;color:inherit;border:0;background:none;cursor:pointer;padding:0;touch-action:manipulation}
+button:focus-visible{outline:3px solid #ffd84d;outline-offset:2px}
+.screen{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;padding:calc(var(--sat) + 18px) 22px calc(var(--sab) + 22px);z-index:2;zoom:var(--z,1)}
+#home h1{font-size:54px;font-weight:850;letter-spacing:-.03em;line-height:1;color:#fff;text-shadow:0 3px 0 #0b4a5a55;margin-top:34px}
+#home p.how{color:#fff;font-weight:600;margin-top:10px;text-align:center;text-shadow:0 1px 6px #0b4a5a88}
+.icons{position:absolute;right:14px;top:calc(var(--sat) + 10px)}.ico{width:44px;height:44px;font-size:19px;display:grid;place-items:center}
+.card{background:#fffdf6;border-radius:24px;width:100%;max-width:350px;box-shadow:0 6px 0 #0b4a5a33}
+#pond{margin-top:auto;padding:14px 12px 16px;display:grid;grid-template-columns:44px 1fr 44px;align-items:center;text-align:center}
+#pond .arrow{height:60px;font-size:26px;color:#2a8fa6}#pond b{font-size:21px;font-weight:800;display:block}#pond span{font-size:14px;color:#54717e;display:block;min-height:40px}#pond i{font-style:normal;font-size:14px;font-weight:700;color:#d2691e}
+#dots{grid-column:1/-1;display:flex;gap:7px;justify-content:center;padding-top:8px}#dots u{width:8px;height:8px;border-radius:50%;background:#cddde0}#dots u.on{background:#2a8fa6}
+.go{display:block;width:100%;max-width:350px;min-height:58px;border-radius:20px;font-size:20px;font-weight:800;background:#ffd84d;box-shadow:0 5px 0 #d9a514;margin-top:14px;flex:none}
+.go:active{transform:translateY(4px);box-shadow:0 1px 0 #d9a514}.go[disabled]{background:#dfe6e4;box-shadow:0 5px 0 #b9c6c4;color:#6d8790}
+.go.alt{background:#fffdf6;box-shadow:0 5px 0 #0b4a5a55;min-height:52px;font-size:16px}.go small{display:block;font-size:13px;font-weight:600;opacity:.75;margin-top:-2px}
+#over{justify-content:center;background:#0b2f3c8c;animation:in .25s}@keyframes in{from{opacity:0}}
+#over .card{padding:20px 22px 22px;text-align:center}#why{color:#54717e;font-weight:600}#pts{font-size:76px;font-weight:850;line-height:1.05;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+#best{font-weight:750;color:#d2691e}#facts{display:flex;justify-content:center;gap:26px;margin:14px 0 2px;font-size:13px;color:#54717e}#facts b{display:block;font-size:22px;color:#17384a}
+#news{display:grid;gap:8px;margin-top:12px}#news div{background:#eaf5f3;border-radius:14px;padding:8px 12px;font-size:14px;font-weight:650;display:flex;align-items:center;justify-content:center;gap:8px}
+.bar{height:9px;border-radius:5px;background:#dfeae8;overflow:hidden;margin-top:14px}.bar u{display:block;height:100%;background:#3fae6d;border-radius:5px}.barnote{font-size:13px;color:#54717e;margin-top:5px}
+#over .row .go{flex:1 1 0;min-width:0}#over .row{display:flex;gap:12px;width:100%;max-width:350px}
+#album{background:#e4f3f0;overflow-y:auto;touch-action:pan-y}#album h2{font-size:28px;font-weight:850}#album>p{color:#54717e;margin:2px 0 14px;text-align:center}
+#grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;width:100%;max-width:360px}#grid div{background:#fffdf6;border-radius:18px;padding:8px 6px 10px;text-align:center;font-size:12px;color:#54717e;line-height:1.25}#grid b{display:block;font-size:14px;color:#17384a}#grid canvas{margin:0 auto}#grid .no canvas{filter:brightness(0);opacity:.16}
+#album .go{margin-bottom:10px}
+@media (max-height:640px){#home h1{margin-top:8px;font-size:44px}}
+</style></head><body>
+<div id="stage"><canvas id="game" aria-label="The pond"></canvas>
+<section id="home" class="screen">
+  <div class="icons"><button class="ico" id="mute" aria-label="Sound"></button></div>
+  <h1>Duck Loop</h1><p class="how">Hold to curl right. Let go to curl left.<br>Loop the lost ducklings.</p>
+  <div class="card" id="pond"><button class="arrow" id="prev" aria-label="Previous pond">‹</button><div><b id="pname"></b><span id="pabout"></span><i id="pbest"></i></div><button class="arrow" id="next" aria-label="Next pond">›</button><div id="dots"></div></div>
+  <button class="go" id="play">Play</button>
+  <button class="go alt" id="daily"></button>
+  <button class="go alt" id="toalbum"></button>
+</section>
+<section id="over" class="screen" hidden>
+  <div class="card"><div id="why"></div><div id="pts"></div><div id="best"></div><div id="facts"></div><div id="news"></div><div class="bar" id="bar"><u></u></div><div class="barnote" id="barnote"></div></div>
+  <button class="go" id="again">Again</button>
+  <div class="row"><button class="go alt" id="tohome">Ponds</button><button class="go alt" id="share">Share</button></div>
+</section>
+<section id="album" class="screen" hidden><h2>Ducklings</h2><p id="acount"></p><div id="grid"></div><button class="go" id="aback">Back</button></section>
+</div>
+<script src="game.js"></script></body></html>
