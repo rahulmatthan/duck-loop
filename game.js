@@ -253,6 +253,7 @@ function at(x, y, a, s, f) { g2.save(); g2.translate(x, y); g2.rotate(a); if (s 
 function text(s, x, y, z, f = "#fff", w = 800) { c.font = `${w} ${z}px ${FONT}`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = f; c.fillText(s, x, y); }
 function paintWater() {
   document.documentElement.style.background = document.body.style.background = innerWidth > W * K + 20 ? "#17414f" : pond.bank;      // so nothing around the pond ever shows as a band
+  document.querySelector("meta[name=theme-color]").content = pond.bank;
   water.width = cv.width; water.height = cv.height; g2 = water.getContext("2d"); g2.setTransform(K * D, 0, 0, K * D, 0, 0);
   const g = g2.createLinearGradient(0, 0, 0, H); g.addColorStop(0, pond.sky[0]); g.addColorStop(1, pond.sky[1]); 
   const e = edges(), box = (m, q) => { g2.beginPath(); g2.roundRect(e.x0 - m, e.y0 - m, e.x1 - e.x0 + 2 * m, e.y1 - e.y0 + 2 * m, e.r + m); g2.fillStyle = q; g2.fill(); };
@@ -379,8 +380,9 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) pause
 function fit() {
   const st = $("stage"), pr = document.createElement("div"), inset = v => { pr.style.height = `var(${v})`; return pr.getBoundingClientRect().height; };
   pr.style.cssText = "position:absolute;visibility:hidden;width:1px"; st.append(pr); const sat = inset("--sat"), sab = inset("--sab"); pr.remove();
-  // from the home screen, under the notch, some iPhones report a height that is short by the status bar: use the whole screen
-  const whole = navigator.standalone && sat > 0 && innerWidth < innerHeight, iw = innerWidth, ih = whole ? max(innerHeight, screen.height) : innerHeight, h0 = H; document.body.style.height = ih + "px"; H = clamp(ih / iw * W, 640, 920); K = min(iw / W, ih / H); D = min(2.5, devicePixelRatio || 1);
+  // Use only the height the page is given. iOS 27 keeps the status bar as a band of its own above home-screen apps
+  // (WebKit bugs 301994, 313800), and asking for the whole screen there pushes the bottom of the pond out of sight.
+  const iw = innerWidth, ih = innerHeight, h0 = H; H = clamp(ih / iw * W, 640, 920); K = min(iw / W, ih / H); D = min(2.5, devicePixelRatio || 1); document.body.style.height = ih + "px";
   st.style.width = W * K + "px"; st.style.height = H * K + "px"; cv.width = Math.round(W * K * D); cv.height = Math.round(H * K * D); cv.style.width = W * K + "px"; cv.style.height = H * K + "px"; st.style.borderRadius = iw > W * K + 20 ? "26px" : 0;
   st.style.setProperty("--z", min(1, H * K / 620, W * K / 330)); TOP = sat / K; BOT = sab / K * .6;
   if (duck) { const s = H / h0; for (const o of [duck, ...trail, ...line, ...lost, ...pikes, ...pads, ...stones, bed]) o.y *= s; paintWater(); }
