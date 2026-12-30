@@ -105,7 +105,7 @@ function newLost() {
   const p = mate ? { x: mate.x + cos(a) * 38, y: mate.y + sin(a) * 38 } : place(r, 46, p => clear(p) && lost.every(l => far(l, p, 46)));
   let id = "sunny";
   if (r() < .15 && tally.got > 1) { const can = KINDS.filter(k => k.w && (k.pond === undefined || k.pond === pondNo)); let x = r() * can.reduce((a, k) => a + k.w, 0); for (const k of can) if ((x -= k.w) <= 0) { id = k.id; break; } }
-  keepIn(p, 34); lost.push({ ...p, a: r() * TAU, s: 0, ph: r() * 9, id });
+  keepIn(p, 34); p.y = max(p.y, TOP + 34); lost.push({ ...p, a: r() * TAU, s: 0, ph: r() * 9, id });
 }
 function newPike() {                                // it rises out of the deep, well away from her, with a warning
   const p = place(Math.random, 50, p => far(p, duck, 230) && stones.every(q => far(q, p, q.r + 30)) && far(bed, p, BED.r + 30));
@@ -189,6 +189,7 @@ function step() {
   line.forEach((d, i) => { const w = trail[min(trail.length - 1, floor((i + 1) * gap() + 4 / k))]; d.x = lerp(d.x, w.x, .22); d.y = lerp(d.y, w.y, .22); d.a += angDiff(w.a, d.a) * .2; });
   for (const l of lost) {
     l.a += rnd(-.12, .12); l.x += cos(l.a) * .22 + F.x * .7; l.y += sin(l.a) * .22 + F.y * .7; l.s = min(1, l.s + .04);
+    l.y = max(l.y, TOP + 34);                      // never behind the notch
     const b = shore(l.x, l.y), flowing = (F.x || F.y) && F.x * b.nx + F.y * b.ny > 0;
     if (b.d < 16 && flowing) { burst(l.x, l.y, "#ffffff", 5, 1.5); if (pond.stream) l.y = TOP + 100; else l.x = W - l.x; l.s = 0; keepIn(l, 26); } else if (b.d < 26 && !flowing) { keepIn(l, 26); l.a = atan2(-b.ny, -b.nx); }
     for (const q of [...stones, { x: bed.x, y: bed.y, r: BED.r }]) { const dx = l.x - q.x, dy = l.y - q.y, d = hypot(dx, dy) || 1; if (d < q.r + 14) { l.x += dx / d * .6; l.y += dy / d * .6; } }
@@ -251,6 +252,7 @@ function poly(p, f) { g2.beginPath(); p.forEach((q, i) => i ? g2.lineTo(q[0], q[
 function at(x, y, a, s, f) { g2.save(); g2.translate(x, y); g2.rotate(a); if (s !== 1) g2.scale(s, s); f(); g2.restore(); }
 function text(s, x, y, z, f = "#fff", w = 800) { c.font = `${w} ${z}px ${FONT}`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = f; c.fillText(s, x, y); }
 function paintWater() {
+  document.documentElement.style.background = document.body.style.background = innerWidth > W * K + 20 ? "#17414f" : pond.bank;      // so nothing around the pond ever shows as a band
   water.width = cv.width; water.height = cv.height; g2 = water.getContext("2d"); g2.setTransform(K * D, 0, 0, K * D, 0, 0);
   const g = g2.createLinearGradient(0, 0, 0, H); g.addColorStop(0, pond.sky[0]); g.addColorStop(1, pond.sky[1]); 
   const e = edges(), box = (m, q) => { g2.beginPath(); g2.roundRect(e.x0 - m, e.y0 - m, e.x1 - e.x0 + 2 * m, e.y1 - e.y0 + 2 * m, e.r + m); g2.fillStyle = q; g2.fill(); };
@@ -317,7 +319,7 @@ function render() {
   for (const p of floats) { c.globalAlpha = min(1, p.l * 2); c.lineJoin = "round"; c.strokeStyle = "#0b3a4a88"; c.lineWidth = 4; c.font = `800 ${p.z}px ${FONT}`; c.textAlign = "center"; c.textBaseline = "middle"; const w = c.measureText(p.s).width / 2 + 8, x = clamp(p.x, w, W - w); c.strokeText(p.s, x, p.y); text(p.s, x, p.y, p.z, p.col); }
   c.globalAlpha = 1; c.restore();
   if (mode === "play" || mode === "dying" || mode === "paused") {
-    const y = TOP + 46, under = duck.y < TOP + 92; hud = lerp(hud, under && mode === "play" ? .3 : 1, .15); c.globalAlpha = hud;      // the score floats on the water, and fades when Mum is under it
+    const y = max(46, TOP + 34), under = duck.y < TOP + 92; hud = lerp(hud, under && mode === "play" ? .3 : 1, .15); c.globalAlpha = hud;      // the score floats on the water, and fades when Mum is under it
     text(String(score), W / 2, y, 46);
     const m = mult(), k = m >= MAXMULT ? 1 : (line.length % FAMILY) / FAMILY; at(W - 54, y, 0, 1, () => { c.lineWidth = 5; c.strokeStyle = "#ffffff44"; c.beginPath(); c.arc(0, 0, 19, 0, TAU); c.stroke(); c.strokeStyle = "#ffd84d"; c.beginPath(); c.arc(0, 0, 19, -PI / 2, -PI / 2 + TAU * k); c.stroke(); text("×" + m, 0, 1, 16); });
     at(44, y, -.5, 1.25, () => duckling("sunny")); c.textAlign = "left"; c.font = `800 20px ${FONT}`; c.fillText(String(line.length), 64, y + 1); c.globalAlpha = 1;
@@ -375,9 +377,12 @@ addEventListener("contextmenu", e => e.preventDefault()); document.addEventListe
 const pause = () => { if (mode === "play") { mode = "paused"; held = false; } };
 document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); else if (mode === "demo" && !$("home").hidden) drawHome(); }); addEventListener("blur", pause);
 function fit() {
-  const iw = innerWidth, ih = innerHeight, h0 = H; H = clamp(ih / iw * W, 640, 920); K = min(iw / W, ih / H); D = min(2.5, devicePixelRatio || 1);
-  const st = $("stage"); st.style.width = W * K + "px"; st.style.height = H * K + "px"; cv.width = Math.round(W * K * D); cv.height = Math.round(H * K * D); cv.style.width = W * K + "px"; cv.style.height = H * K + "px"; st.style.borderRadius = iw > W * K + 20 ? "26px" : 0;
-  st.style.setProperty("--z", min(1, H * K / 620, W * K / 330)); const pr = document.createElement("div"); pr.style.cssText = "position:absolute;visibility:hidden;height:var(--sat)"; st.append(pr); TOP = pr.offsetHeight / K; pr.style.height = "var(--sab)"; BOT = pr.offsetHeight / K * .6; pr.remove();
+  const st = $("stage"), pr = document.createElement("div"), inset = v => { pr.style.height = `var(${v})`; return pr.getBoundingClientRect().height; };
+  pr.style.cssText = "position:absolute;visibility:hidden;width:1px"; st.append(pr); const sat = inset("--sat"), sab = inset("--sab"); pr.remove();
+  // from the home screen, under the notch, some iPhones report a height that is short by the status bar: use the whole screen
+  const whole = navigator.standalone && sat > 0 && innerWidth < innerHeight, iw = innerWidth, ih = whole ? max(innerHeight, screen.height) : innerHeight, h0 = H; document.body.style.height = ih + "px"; H = clamp(ih / iw * W, 640, 920); K = min(iw / W, ih / H); D = min(2.5, devicePixelRatio || 1);
+  st.style.width = W * K + "px"; st.style.height = H * K + "px"; cv.width = Math.round(W * K * D); cv.height = Math.round(H * K * D); cv.style.width = W * K + "px"; cv.style.height = H * K + "px"; st.style.borderRadius = iw > W * K + 20 ? "26px" : 0;
+  st.style.setProperty("--z", min(1, H * K / 620, W * K / 330)); TOP = sat / K; BOT = sab / K * .6;
   if (duck) { const s = H / h0; for (const o of [duck, ...trail, ...line, ...lost, ...pikes, ...pads, ...stones, bed]) o.y *= s; paintWater(); }
 }
 let last = performance.now(), acc = 0;
