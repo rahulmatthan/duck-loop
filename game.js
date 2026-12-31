@@ -12,49 +12,73 @@ const $ = id => document.getElementById(id);
 const SPEED = 2.15, PACE = { from: .64, per: .0075, most: 1.2 }, TURN = .043, GAP = 9, FAMILY = 8, MAXMULT = 4;
 const PIKE = { first: 10, after: 3000, every: 45, most: 4, speed: .5, top: 1.45, turn: .0105, lungeFrom: 40, bounty: 5 };
 
+// The level pike. Each does one kind of harm; only the killer, from Ice Pond on, can end a try (kills). loses: it can cost her ducklings (then the third star is for losing none).
+const PIKES = {
+  green: { name: "Green pike", does: "scatters the line", say: "A pike! It scatters her line", col: "#2f6b3a", tired: "#6c9a5e", eye: "#ffe14d", loses: 1 },
+  thief: { name: "Thief pike", does: "steals the last duckling. Loop it to get it back", say: "A thief! It steals the last duckling", col: "#c4591f", tired: "#d98a5c", eye: "#fff3c4", loses: 1 },
+  mud: { name: "Mud pike", does: "clouds the water and slows Mum down", say: "A mud pike! It clouds the water", col: "#6e5136", tired: "#94795c", eye: "#ffd9a0" },
+  razor: { name: "Razor pike", does: "cuts her wake, so the loop won’t close", say: "A razor pike! It cuts her wake", col: "#1d5fae", tired: "#6b97c9", eye: "#ffffff" },
+  shadow: { name: "Shadow pike", does: "dims the lantern", say: "A shadow pike! It dims the lantern", col: "#5b3a91", tired: "#8d76b5", eye: "#e3b8ff" },
+  killer: { name: "Killer pike", does: "catches Mum herself, and the level starts again", say: "The killer pike! Keep Mum away from it", col: "#161b26", tired: "#6b7280", eye: "#ff4b3a", loses: 1, kills: 1, big: 1.4 },
+};
+const pikeKind = d => PIKES[d.k || "green"], loses = l => (l.pikes || []).some(d => pikeKind(d).loses), deadly = l => (l.pikes || []).some(d => pikeKind(d).kills);
+
 const BED = { r: 56, low: 16, thin: 480, grow: 900 };      // the reeds: size, smallest, steps to thin out, steps to grow back
 
 const DRIFT = .45, EASE = 30, SETTLE = 5;                  // idle speed, steps to slow down or pick up, steps to wait between one thumb and two
 const HOW = "Hold a side to turn. Let go to swim straight.";
+const HOP = 20;                                            // steps a rescued duckling is in the air on its way to the line
 const NEST = { r: 27, hop: 9 };                            // its size, and the steps between one duckling hopping in and the next
 
 // ------------------------------------------------------------------ the levels: one entry each, no code of their own. Ids are permanent.
 // w pond width | nest [0 left, 1 right; how far down] | ducks kept in the water | mates: how often they turn up in pairs
 // wind: how strong the gusts are | from: the side the ducklings turn up on | group: how many gather | fly: a dragonfly visits
 // rocks [across, down, size] | by: how many ducklings sit by a stone | rushes [across, down] | shy: how many hide in them | stream: how strong
-// pikes: green ones, v speed, at: seconds before it comes, guard: circles the nest | light: how far the lantern reaches
-// goal {home, chain, loop, fly, by, shy, trap, withShy: that many shy ones in the chain} | star: the chain for the second star | time: seconds for the third; without it, the third is for losing no ducklings | hint: said at the start
+// pikes: k which of PIKES (green if not said), v speed, at: seconds before it comes, guard: circles the nest, lunge: winds up and darts | thin: how much faster the rushes thin, and slower they grow | light: how far the lantern reaches
+// goal {home, chain, loop, fly, by, shy, trap, killer: trap that one, withShy: that many shy ones in the chain} | star: the chain for the second star | time: seconds for the third; without it, the third is for losing no ducklings | hint: said at the start
 const LEVELS = [
   { id: "lily-1", pond: 0, w: 300, nest: [0, .5], ducks: 1, mates: 0, goal: { home: 1 }, star: 2, time: 45, teach: 1 },
-  { id: "lily-2", pond: 0, w: 330, nest: [1, .42], ducks: 3, mates: .2, goal: { home: 3 }, star: 3, time: 75, hint: "One at a time, or all together" },
-  { id: "lily-3", pond: 0, w: 330, nest: [0, .36], ducks: 4, mates: .2, goal: { chain: 3 }, star: 5, time: 80, hint: "Bring 3 home in one trip" },
+  { id: "lily-2", pond: 0, w: 330, pikes: [{ v: .26, at: 14 }], nest: [1, .42], ducks: 3, mates: .2, goal: { home: 3 }, star: 3, hint: "Take them home before it reaches the line" },
+  { id: "lily-3", pond: 0, w: 330, pikes: [{ v: .28, at: 10 }], nest: [0, .36], ducks: 4, mates: .2, goal: { chain: 3 }, star: 5, hint: "3 in one trip. Keep the line away from the pike" },
   { id: "lily-4", pond: 0, w: 365, nest: [1, .6], ducks: 5, mates: .8, group: 2, goal: { loop: 2, home: 4 }, star: 5, time: 110, hint: "Look for two close together" },
-  { id: "lily-5", pond: 0, w: 365, nest: [0, .62], ducks: 5, mates: .4, goal: { chain: 5 }, star: 7, time: 110, hint: "Longer lines are worth much more" },
-  { id: "lily-6", pond: 0, w: 365, nest: [1, .34], ducks: 6, mates: .5, goal: { chain: 8 }, star: 10, time: 140, hint: "The big one: 8 in one trip" },
+  { id: "lily-5", pond: 0, w: 365, pikes: [{ v: .31, at: 9 }], nest: [0, .62], ducks: 5, mates: .4, goal: { chain: 5 }, star: 7, hint: "Swim a loop round the pike to be rid of it for a while" },
+  { id: "lily-6", pond: 0, w: 365, pikes: [{ v: .33, at: 8 }], nest: [1, .34], ducks: 6, mates: .5, goal: { chain: 8 }, star: 10, hint: "The big one: 8 in one trip" },
   { id: "windy-1", pond: 1, w: 400, wind: .55, nest: [0, .45], ducks: 5, mates: .4, goal: { home: 4 }, star: 4, time: 80, hint: "Watch the leaves: they show the gusts" },
-  { id: "windy-2", pond: 1, w: 400, wind: .6, nest: [1, .4], from: 0, ducks: 5, mates: .4, goal: { chain: 4 }, star: 6, time: 80, hint: "The nest is on the far bank" },
+  { id: "windy-2", pond: 1, w: 400, wind: .6, pikes: [{ k: "thief", v: .4, at: 7 }], nest: [1, .4], from: 0, ducks: 5, mates: .4, goal: { chain: 4 }, star: 6, hint: "The nest is on the far bank" },
   { id: "windy-3", pond: 1, w: 400, wind: .6, nest: [0, .6], ducks: 5, mates: .4, fly: 1, goal: { fly: 1, home: 6 }, star: 6, time: 110, hint: "Loop the dragonfly before it flies off" },
   { id: "windy-4", pond: 1, w: 400, wind: .7, nest: [1, .58], ducks: 6, mates: .9, group: 3, goal: { loop: 3, home: 6 }, star: 7, time: 120, hint: "Find three together and swim wide" },
-  { id: "windy-5", pond: 1, w: 400, wind: 1, nest: [0, .34], ducks: 6, mates: .5, goal: { chain: 7 }, star: 9, time: 120, hint: "The gusts are stronger now" },
-  { id: "windy-6", pond: 1, w: 400, wind: 1, nest: [1, .5], from: 0, ducks: 7, mates: .5, goal: { chain: 9, home: 12 }, star: 12, time: 170, hint: "9 in one trip, and 12 in all" },
+  { id: "windy-5", pond: 1, w: 400, wind: 1, pikes: [{ k: "thief", v: .44, at: 7 }], nest: [0, .34], ducks: 6, mates: .5, goal: { chain: 7 }, star: 9, hint: "The gusts are stronger now" },
+  { id: "windy-6", pond: 1, w: 400, wind: 1, pikes: [{ k: "thief", v: .42, at: 7 }], nest: [1, .5], from: 0, ducks: 8, mates: .5, goal: { chain: 9, home: 12 }, star: 11, hint: "9 in one trip, and 12 in all" },
   { id: "stone-1", pond: 2, w: 400, rocks: [[.28, .3, 24], [.72, .4, 28], [.34, .76, 22]], nest: [1, .6], ducks: 5, mates: .4, goal: { home: 5 }, star: 5, time: 110, hint: "She swims round the stones by herself" },
-  { id: "stone-2", pond: 2, w: 400, rocks: [[.23, .365, 26], [.23, .535, 26], [.7, .3, 24], [.68, .74, 26]], nest: [0, .45], ducks: 6, mates: .4, goal: { chain: 5 }, star: 7, time: 95, hint: "The nest is behind a gap in the stones" },
+  { id: "stone-2", pond: 2, w: 400, rocks: [[.23, .365, 26], [.23, .535, 26], [.7, .3, 24], [.68, .74, 26]], pikes: [{ k: "mud", v: .45, at: 6 }], nest: [0, .45], ducks: 6, mates: .4, goal: { chain: 5 }, star: 7, time: 100, hint: "The nest is behind a gap in the stones" },
   { id: "stone-3", pond: 2, w: 400, rocks: [[.3, .36, 22], [.7, .5, 24], [.34, .7, 22]], by: 2, nest: [1, .32], ducks: 6, mates: .4, goal: { home: 6, by: 2 }, star: 6, time: 115, hint: "Some sit right by a stone: loop the stone too" },
   { id: "stone-4", pond: 2, w: 400, rocks: [[.72, .3, 24], [.7, .74, 24]], rushes: [.3, .38], shy: 1, nest: [1, .52], ducks: 4, mates: .4, goal: { shy: 2 }, star: 5, time: 60, hint: "They hide in the rushes. Swim in, then hold both sides to stop and wait" },
-  { id: "stone-5", pond: 2, w: 400, rocks: [[.28, .28, 24], [.3, .72, 26]], rushes: [.68, .66], shy: 1, nest: [1, .36], ducks: 6, mates: .5, goal: { chain: 7, withShy: 1 }, star: 9, time: 105, hint: "Seven in one trip, and one of them shy" },
-  { id: "stone-6", pond: 2, w: 400, rocks: [[.23, .4, 26], [.23, .57, 26], [.6, .26, 22], [.76, .42, 24], [.52, .74, 24], [.8, .7, 20]], nest: [0, .485], ducks: 7, mates: .5, goal: { chain: 10 }, star: 13, time: 170, hint: "Mind the gaps with a long line" },
+  { id: "stone-5", pond: 2, w: 400, rocks: [[.28, .28, 24], [.3, .72, 26]], rushes: [.68, .66], shy: 1, pikes: [{ k: "mud", v: .5, at: 6 }], nest: [1, .36], ducks: 6, mates: .5, goal: { chain: 7, withShy: 1 }, star: 9, time: 130, hint: "Seven in one trip, and one of them shy" },
+  { id: "stone-6", pond: 2, w: 400, rocks: [[.23, .4, 26], [.23, .57, 26], [.6, .26, 22], [.76, .42, 24], [.52, .74, 24], [.8, .7, 20]], pikes: [{ k: "mud", v: .5, at: 6 }, { k: "thief", v: .32, at: 30 }], nest: [0, .485], ducks: 8, mates: .5, goal: { chain: 10 }, star: 12, hint: "Mind the gaps with a long line" },
   { id: "brook-1", pond: 3, w: 400, stream: .6, nest: [0, .55], ducks: 6, mates: .4, goal: { home: 6 }, star: 6, time: 95, hint: "The current carries everyone down" },
   { id: "brook-2", pond: 3, w: 400, stream: .8, nest: [1, .3], ducks: 6, mates: .4, goal: { chain: 5 }, star: 8, time: 80, hint: "The nest is upstream" },
-  { id: "brook-3", pond: 3, w: 400, stream: .7, pikes: [{ v: .36, at: 9 }], nest: [0, .42], ducks: 6, mates: .4, goal: { home: 5 }, star: 6, hint: "A green pike! It can’t hurt Mum, but it scatters her line" },
-  { id: "brook-4", pond: 3, w: 400, stream: .7, rushes: [.32, .62], pikes: [{ v: .44, at: 7 }], nest: [1, .4], ducks: 6, mates: .4, goal: { chain: 6 }, star: 8, hint: "Hide in the rushes: hold both sides to stop there" },
-  { id: "brook-5", pond: 3, w: 400, stream: .8, rushes: [.3, .66], pikes: [{ v: .44, at: 4, guard: 1 }], nest: [1, .36], ducks: 7, mates: .5, goal: { chain: 8 }, star: 10, hint: "It guards the nest. Draw it away, or trap it in a loop" },
-  { id: "brook-6", pond: 3, w: 400, stream: .6, rushes: [.7, .66], pikes: [{ v: .36, at: 6 }, { v: .34, at: 30 }], nest: [0, .34], ducks: 8, mates: .6, goal: { chain: 10, home: 14 }, star: 12, hint: "Two pike. Keep your line short, or keep it moving" },
+  { id: "brook-3", pond: 3, w: 400, stream: .7, pikes: [{ k: "razor", v: .6, at: 6 }], nest: [0, .42], ducks: 6, mates: .4, goal: { home: 5 }, star: 6, time: 110, hint: "Make your loops small and quick" },
+  { id: "brook-4", pond: 3, w: 400, stream: .7, rushes: [.32, .62], pikes: [{ k: "razor", v: .65, at: 5 }, { v: .38, at: 20 }], nest: [1, .4], ducks: 6, mates: .4, goal: { chain: 6 }, star: 8, hint: "Hide in the rushes: hold both sides to stop there" },
+  { id: "brook-5", pond: 3, w: 400, stream: .8, rushes: [.3, .66], pikes: [{ v: .52, at: 4, guard: 1 }], nest: [1, .36], ducks: 7, mates: .5, goal: { chain: 8 }, star: 10, hint: "It guards the nest. Draw it away, or trap it in a loop" },
+  { id: "brook-6", pond: 3, w: 400, stream: .6, rushes: [.7, .66], pikes: [{ k: "razor", v: .6, at: 5 }, { v: .36, at: 18 }], nest: [0, .34], ducks: 8, mates: .6, goal: { chain: 10, home: 14 }, star: 12, hint: "Two pike, and 14 to bring home" },
   { id: "night-1", pond: 5, w: 400, light: 150, nest: [1, .48], ducks: 6, mates: .4, goal: { home: 6 }, star: 6, time: 90, hint: "Ducklings glow faintly in the dark" },
-  { id: "night-2", pond: 5, w: 400, light: 145, rushes: [.32, .66], pikes: [{ v: .44, at: 8 }], nest: [0, .36], ducks: 6, mates: .4, goal: { chain: 6 }, star: 8, hint: "Watch for a pair of yellow eyes" },
+  { id: "night-2", pond: 5, w: 400, light: 145, rushes: [.32, .66], pikes: [{ k: "shadow", v: .6, at: 6 }], nest: [0, .36], ducks: 6, mates: .4, goal: { chain: 6 }, star: 8, time: 100, hint: "Watch for a pair of yellow eyes" },
   { id: "night-3", pond: 5, w: 400, light: 145, pikes: [{ v: .44, at: 5 }], nest: [1, .58], ducks: 6, mates: .4, goal: { trap: 1, home: 5 }, star: 6, hint: "Swim a loop right round the pike" },
-  { id: "night-4", pond: 5, w: 400, light: 118, rushes: [.68, .64], pikes: [{ v: .42, at: 6 }, { v: .44, at: 22 }], nest: [0, .5], ducks: 7, mates: .5, goal: { chain: 8 }, star: 10, hint: "A smaller light, and two pike" },
-  { id: "night-5", pond: 5, w: 400, light: 125, rushes: [.3, .36], pikes: [{ v: .46, at: 5 }, { v: .42, at: 18 }], nest: [1, .5], ducks: 7, mates: .5, goal: { trap: 2, chain: 7 }, star: 9, hint: "Trap one, and another will come" },
-  { id: "night-6", pond: 5, w: 400, light: 112, rushes: [.7, .62], pikes: [{ v: .46, at: 6 }, { v: .48, at: 16, guard: 1 }], nest: [0, .38], ducks: 8, mates: .5, goal: { chain: 11 }, star: 14, hint: "The longest line yet, in the dark" },
+  { id: "night-4", pond: 5, w: 400, light: 118, rushes: [.68, .64], pikes: [{ k: "shadow", v: .6, at: 5 }, { v: .42, at: 18 }], nest: [0, .5], ducks: 7, mates: .5, goal: { chain: 8 }, star: 10, hint: "A smaller light, and two pike" },
+  { id: "night-5", pond: 5, w: 400, light: 125, rushes: [.3, .36], pikes: [{ k: "thief", v: .46, at: 5 }, { k: "shadow", v: .55, at: 14 }], nest: [1, .5], ducks: 7, mates: .5, goal: { trap: 2, chain: 7 }, star: 9, hint: "Trap one, and another will come" },
+  { id: "night-6", pond: 5, w: 400, light: 112, rushes: [.7, .62], pikes: [{ k: "shadow", v: .6, at: 5 }, { v: .52, at: 14, guard: 1 }], nest: [0, .38], ducks: 8, mates: .5, goal: { chain: 11 }, star: 14, hint: "The longest line yet, in the dark" },
+  { id: "ice-1", pond: 4, w: 400, nest: [1, .42], ducks: 6, mates: .5, goal: { chain: 5 }, star: 7, time: 85, hint: "Slippery! Her turns are wider here, so start them early" },
+  { id: "ice-2", pond: 4, w: 400, pikes: [{ k: "killer", v: .42, at: 9 }], nest: [0, .5], ducks: 6, mates: .4, goal: { home: 5 }, star: 6, hint: "This one hunts Mum. It is slow, so keep moving" },
+  { id: "ice-3", pond: 4, w: 400, rushes: [.68, .62], pikes: [{ k: "killer", v: .47, at: 8 }], nest: [1, .34], ducks: 7, mates: .5, goal: { chain: 7 }, star: 9, hint: "It can’t see her in the rushes. They won’t last for ever" },
+  { id: "ice-4", pond: 4, w: 400, pikes: [{ k: "killer", v: .48, at: 5 }], nest: [0, .4], ducks: 6, mates: .4, goal: { killer: 1, home: 6 }, star: 7, hint: "Swim wide round it, and close the loop behind you" },
+  { id: "ice-5", pond: 4, w: 400, rushes: [.32, .64], pikes: [{ k: "killer", v: .5, at: 6 }, { v: .46, at: 18 }], nest: [1, .5], ducks: 8, mates: .5, goal: { chain: 9 }, star: 11, hint: "One is after Mum, the other is after the line" },
+  { id: "ice-6", pond: 4, w: 400, rushes: [.68, .64], pikes: [{ k: "killer", v: .54, at: 5 }, { k: "thief", v: .42, at: 20 }], nest: [0, .36], ducks: 9, mates: .6, goal: { chain: 12 }, star: 14, hint: "12 in one trip, on the ice" },
+  { id: "pike-1", pond: 6, w: 440, rushes: [.3, .64], pikes: [{ k: "killer", v: .58, at: 6 }, { k: "razor", v: .6, at: 14 }], nest: [1, .4], ducks: 8, mates: .5, goal: { chain: 8 }, star: 10, hint: "A bigger pond, and it belongs to the pike" },
+  { id: "pike-2", pond: 6, w: 440, rushes: [.7, .6], pikes: [{ k: "killer", v: .6, at: 5, lunge: 1 }], nest: [0, .46], ducks: 8, mates: .5, goal: { chain: 10 }, star: 12, hint: "When it shivers, it is about to dart. Turn out of its way" },
+  { id: "pike-3", pond: 6, w: 440, pikes: [{ k: "killer", v: .46, at: 14, lunge: 1 }, { v: .44, at: 5 }, { k: "mud", v: .45, at: 24 }], nest: [1, .56], ducks: 7, mates: .5, goal: { trap: 3, home: 8 }, star: 8, hint: "Any three will do" },
+  { id: "pike-4", pond: 6, w: 440, rushes: [.32, .6], thin: 2, pikes: [{ k: "killer", v: .62, at: 5, lunge: 1 }, { k: "thief", v: .44, at: 18 }], nest: [0, .38], ducks: 9, mates: .6, goal: { chain: 12 }, star: 14, hint: "The rushes are thin here, and slow to grow back" },
+  { id: "pike-5", pond: 6, w: 440, rushes: [.7, .64], pikes: [{ k: "killer", v: .5, at: 5, lunge: 1 }, { v: .45, at: 14, guard: 1 }, { k: "razor", v: .55, at: 24 }], nest: [1, .4], ducks: 9, mates: .6, goal: { chain: 12, home: 20 }, star: 15, hint: "One hunts, one guards, one cuts" },
+  { id: "pike-6", pond: 6, w: 440, rocks: [[.3, .32, 24], [.72, .72, 26]], rushes: [.3, .64], pikes: [{ k: "killer", v: .5, at: 7, lunge: 1 }, { k: "killer", v: .32, at: 45 }, { v: .36, at: 26 }], nest: [1, .44], ducks: 10, mates: .6, goal: { chain: 15 }, star: 17, hint: "The last pond. Two killers, and 15 to bring home" },
 ];
 
 const PONDS = [
@@ -93,12 +117,13 @@ const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1
 const yesterday = () => { const d = new Date(); d.setDate(d.getDate() - 1); return dayKey(d); };
 const todaysPond = () => (new Date().getDay() + 6) % 7;                  // Monday is the Lily Pond, Sunday the Pike Hole
 const hash = s => [...s].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619), 2166136261), daySeed = () => hash(dayKey());
-const stars = l => S.stars[l.id] || 0, nStars = l => [1, 2, 4].filter(b => stars(l) & b).length, reached = i => i === 0 || !!(stars(LEVELS[i - 1]) & 1);
+const TRYING = location.search === "?open";      // for trying levels out: every one is open
+const stars = l => S.stars[l.id] || 0, nStars = l => [1, 2, 4].filter(b => stars(l) & b).length, reached = i => i === 0 || TRYING || !!(stars(LEVELS[i - 1]) & 1);
 const ORDER = [0, 1, 2, 3, 5, 4, 6];                      // the ponds as the chapters meet them: Night before Ice
 const chapterDone = p => { const a = LEVELS.filter(l => l.pond === p); return a.length > 0 && a.every(l => stars(l) & 1); };
 const nextLevel = () => { let i = LEVELS.findIndex(l => !(stars(l) & 1)); if (i < 0) i = LEVELS.findIndex(l => stars(l) !== 7); return LEVELS[max(0, i)]; };
 const levelName = l => `${PONDS[l.pond].name} ${l.id.split("-")[1]}`;
-const goalParts = g => [g.fly && ["Catch a dragonfly", tally.fly >= g.fly], g.loop && [`Catch ${g.loop} in one loop`, tally.big >= g.loop], g.trap && [g.trap > 1 ? `Trap ${g.trap} pike` : "Trap a pike", tally.trapped >= g.trap], g.chain && [`Chain of ${g.chain}`, (g.withShy ? tally.fit : tally.chain) >= g.chain], g.withShy && [`${g.withShy} of them shy`, tally.fit >= g.chain], g.shy && [`Bring ${g.shy} shy ones home`, tally.shy >= g.shy], g.home && [`Bring ${g.home} home`, tally.home >= g.home], g.by && [`${g.by} of them from the stones`, tally.by >= g.by]].filter(Boolean);
+const goalParts = g => [g.fly && ["Catch a dragonfly", tally.fly >= g.fly], g.loop && [`Catch ${g.loop} in one loop`, tally.big >= g.loop], g.trap && [g.trap > 1 ? `Trap ${g.trap} pike` : "Trap a pike", tally.trapped >= g.trap], g.killer && ["Trap the killer pike", tally.killers >= g.killer], g.chain && [`Chain of ${g.chain}`, (g.withShy ? tally.fit : tally.chain) >= g.chain], g.withShy && [`${g.withShy} of them shy`, tally.fit >= g.chain], g.shy && [`Bring ${g.shy} shy ones home`, tally.shy >= g.shy], g.home && [`Bring ${g.home} home`, tally.home >= g.home], g.by && [`${g.by} of them from the stones`, tally.by >= g.by]].filter(Boolean);
 const goalText = l => goalParts(l.goal).map((q, i) => i ? q[0].toLowerCase() : q[0]).join(", ");
 const open = i => S.saved >= PONDS[i].need || i > 0 && chapterDone(ORDER[ORDER.indexOf(i) - 1]);
 
@@ -120,8 +145,8 @@ const buzz = ms => { try { navigator.vibrate && !S.muted && mode === "play" && n
 // ------------------------------------------------------------------ the world
 let W = 400, H = 720, K = 1, D = 1, TOP = 0, BOT = 0;
 let mode = "demo", t = 0, score = 0, pond = PONDS[0], pondNo = 0, isDaily = false, rand = Math.random, spawnNo = 0, seed = 0;
-let duck, trail, line, lost, pikes, pads, stones, bed, loops, parts, floats, leaves, fly, shake = 0, freeze = 0, dying = 0, tally, steer = 0, lastSteer = -1, gas = 1, speed = 1, lead = 0, tutor = 0, say = null, lv = null, nest = null, homing = [], taught = 0, still = 0;
-const cv = $("game"), c = cv.getContext("2d");
+let duck, trail, line, lost, pikes, pads, stones, bed, loops, parts, floats, leaves, fly, shake = 0, freeze = 0, dying = 0, tally, steer = 0, lastSteer = -1, gas = 1, speed = 1, lead = 0, tutor = 0, say = null, lv = null, nest = null, homing = [], taught = 0, glad = 0, still = 0, clouds = [], dim = 0, lamp = 1;
+const cv = $("game"); let c = cv.getContext("2d");
 const pace = () => min(PACE.most, PACE.from + pondNo * .02 + (lv ? .02 : level() * PACE.per)) * W / 400;      // slower in a small pond, which is drawn larger
 const gap = () => GAP / pace(), wakeLen = () => floor((200 + min(line.length, 30) * 5) / pace());      // both are distances, so they stretch when she is slow
 const mult = () => lv ? 1 : min(MAXMULT, 1 + floor(line.length / FAMILY));
@@ -161,16 +186,17 @@ function newLost() {
   keepIn(p, 34); p.y = max(p.y, TOP + 34); lost.push({ ...p, a: r() * TAU, s: 0, ph: r() * 9, id, pal: lv && lv.group ? mate : null });
 }
 function newPike(def) {                                // it rises out of the deep, well away from her, with a warning
-  const p = place(Math.random, 50, p => far(p, duck, def ? 200 : 230) && (!nest || far(p, nest, 120)) && line.every(d => far(p, d, 90)) && stones.every(q => far(q, p, q.r + 30)) && far(bed, p, BED.r + 30));
-  pikes.push({ ...p, a: atan2(duck.y - p.y, duck.x - p.x), wait: def ? 150 : 100, cool: 0, lunge: 0, def });
-  note(110, .5, "triangle", .12, 80); if (mode === "play" && tally.pikes++ === 0) tell(lv ? "A pike! It scatters her line" : "A pike! Hide in the reeds, or loop it", 260);
+  const fair = p => far(p, duck, def ? W / 2 : 230) && (!nest || far(p, nest, 110)) && line.every(d => far(p, d, 80)) && stones.every(q => far(q, p, q.r + 30)) && far(bed, p, BED.r + 30), p = place(Math.random, 50, fair);
+  if (def && !fair(p)) return;                    // nowhere fair to come up just now: it waits
+  pikes.push({ ...p, a: atan2(duck.y - p.y, duck.x - p.x), wait: def ? def.k === "killer" ? 210 : 150 : 100, cool: 0, lunge: 0, def });
+  note(110, .5, "triangle", .12, 80); const kd = def && pikeKind(def); if (kd && kd.kills) note(55, 1.1, "sawtooth", .1, 42); if (mode === "play" && (tally.pikes++ === 0 || kd && !tally.met.includes(kd))) tell(kd ? kd.say : "A pike! Hide in the reeds, or loop it", 260); if (kd) tally.met.push(kd);
 }
 function tell(s, n = 150) { say = { s, n, of: n }; }
 function start(m, no = 0, daily = false, l = null) {
-  lv = l; nest = null; homing = []; taught = 0;
+  lv = l; nest = null; homing = []; taught = glad = 0;
   setWidth(lv ? lv.w : 400); mode = m; pondNo = no; pond = PONDS[no]; isDaily = daily; seed = lv ? hash(lv.id) : daySeed(); spawnNo = 0;
   lastEmpty = -99; spin = 0; reeling = false; due = []; t = score = shake = freeze = dying = 0; loops = []; parts = []; floats = []; leaves = []; pikes = []; line = []; lost = []; trail = []; fly = null; say = null;
-  tally = { got: 0, big: 0, most: 0, pikes: 0, trapped: 0, found: [], home: 0, chain: 0, fly: 0, shy: 0, by: 0, fit: 0, gone: 0 }; still = 0;
+  tally = { got: 0, big: 0, most: 0, pikes: 0, trapped: 0, found: [], home: 0, chain: 0, fly: 0, shy: 0, by: 0, fit: 0, gone: 0, killers: 0, met: [], fam: [] }; still = dim = 0; lamp = 1; clouds = [];
   duck = { x: W / 2, y: H * .55, a: -PI / 2 }; steer = lead = 0; gas = speed = 1; tutor = m === "play" && !S.seen && !lv ? 1 : 0;
   if (lv) { nest = { x: lv.nest[0] ? W - 27 : 27, y: H * lv.nest[1], got: 0 }; }
   const r = daily || lv ? seeded(seed ^ 77) : Math.random;
@@ -200,17 +226,17 @@ function closeLoop(ring) {
   let step = 0;
   got.sort((a, b) => hypot(a.x - duck.x, a.y - duck.y) - hypot(b.x - duck.x, b.y - duck.y));
   for (const l of got) {
-    lost.splice(lost.indexOf(l), 1); line.push({ x: l.x, y: l.y, a: l.a, id: l.id, by: !!l.by || l.was, shy: l.shy }); burst(l.x, l.y, kind(l.id).c[2], 9, 2.2); chime(min(10, step + m - 1), step * .07);
+    lost.splice(lost.indexOf(l), 1); line.push({ x: l.x, y: l.y, a: l.a, id: l.id, by: !!l.by || l.was, shy: l.shy, hop: HOP + step * 7, x0: l.x, y0: l.y }); burst(l.x, l.y, kind(l.id).c[2], 9, 2.2); chime(min(10, step + m - 1), step * .07);
     if (l.old) { floats.push({ x: l.x, y: l.y - 16, s: "Back!", col: "#fff", l: 1, z: 17 }); continue; }
     step++; tally.got++; if (!lv) points((step + (l.id === "sunny" ? 0 : 4)) * m, l.x, l.y - 16);
     if (l.id !== "sunny" && !S.album[l.id] && !tally.found.includes(l.id) && mode === "play") { tally.found.push(l.id); tell(`New duckling: ${kind(l.id).name}!`, 170); }
   }
-  tally.big = max(tally.big, step); tally.most = max(tally.most, line.length);
+  tally.big = max(tally.big, step); if (line.length > tally.fam.length) tally.fam = line.map(d => d.id); tally.most = max(tally.most, line.length);
   if (step >= 3) { floats.push({ x: W / 2, y: H * .3, s: ["Three at once!", "Four at once!", "Five at once!", "What a loop!"][min(3, step - 3)], col: "#fff", l: 1.5, z: 28 }); shake = 4; }
-  for (const p of caught) { pikes.splice(pikes.indexOf(p), 1); if (p.def) due[lv.pikes.indexOf(p.def)] = t + 1200; tally.trapped++; points(PIKE.bounty * (pond.pikes ? 2 : 1) * m, p.x, p.y, "#a6ffdc"); burst(p.x, p.y, "#7fe3c4", 24, 4); note(180, .32, "sawtooth", .07, 640); shake = 7; freeze = 5; }
+  for (const p of caught) { pikes.splice(pikes.indexOf(p), 1); dropLoad(p, true); if (p.def) due[lv.pikes.indexOf(p.def)] = t + 1200; tally.trapped++; if (p.def && pikeKind(p.def).kills) tally.killers++; points(PIKE.bounty * (pond.pikes ? 2 : 1) * m, p.x, p.y, "#a6ffdc"); burst(p.x, p.y, "#7fe3c4", 24, 4); note(180, .32, "sawtooth", .07, 640); shake = 7; freeze = 5; }
   if (fly && inside(fly, ring)) { points(5 * m, fly.x, fly.y, "#c9f4ff"); burst(fly.x, fly.y, "#9be8ff", 16, 3); chime(8); chime(10, .08); tally.fly++; fly = null; }
   if (mult() > before) { tell(`Family of ${line.length}: ${["", "", "double", "triple", "four times the"][mult()]} points`, 150); [0, 2, 4, 5].forEach((n, i) => chime(n, .18 + i * .07)); }
-  if (got.length) { quack(rnd(380, 460)); buzz(12); if (tutor) { tutor = tutor < 3 ? tutor + 1 : 0; if (!tutor) { S.seen = true; save(); tell("That's it. Go on!", 110); } } }
+  if (any) glad = 50 + 14 * got.length; if (got.length) { quack(rnd(380, 460)); buzz(12); if (tutor) { tutor = tutor < 3 ? tutor + 1 : 0; if (!tutor) { S.seen = true; save(); tell("That's it. Go on!", 110); } } }
   return true;
 }
 function scatter(i, p) {
@@ -220,12 +246,26 @@ function scatter(i, p) {
   if (!lv && mult() < was) tell("Points back to ×" + mult(), 110);
   p.a += PI * .85; p.cool = 300; p.lunge = 0;
 }
+// The other pike and their harm. Returns true if this one is not the scattering kind.
+function harm(p, nx, ny) {
+  const k = p.def && p.def.k; if (!k || k === "green") return false; if (p.cool) return true;
+  if (k === "thief") { if (!p.load && line.some(q => hypot(nx - q.x, ny - q.y) < 15)) { p.load = line.pop(); p.run = 540; tally.gone++; floats.push({ x: clamp(p.x, 70, W - 70), y: p.y - 22, s: "Stolen!", col: "#ffd9cc", l: 1.2, z: 20 }); note(420, .25, "square", .05, 160); buzz(30); shake = 5; } }
+  else if (k === "mud") { if (!far(p, duck, 120)) { clouds.push({ x: lerp(p.x, duck.x, .75), y: lerp(p.y, duck.y, .75), r: 74, n: 560, of: 560, ph: rnd(9) }); p.cool = 620; note(90, .6, "triangle", .12, 50); } }
+  else if (k === "razor") { for (let i = 22, n = min(trail.length - 1, wakeLen()); i < n; i += 2) { if (trail[i].cut) break; if (hypot(nx - trail[i].x, ny - trail[i].y) < 11) { trail[i].cut = true; p.cool = 200; burst(trail[i].x, trail[i].y, "#ffffff", 14, 3); floats.push({ x: clamp(p.x, 70, W - 70), y: p.y - 20, s: "Snip!", col: "#d6ecff", l: 1, z: 19 }); note(900, .12, "square", .04, 300); break; } } }
+  else if (k === "shadow") { if (hypot(nx - duck.x, ny - duck.y) < 30) { dim = 420; p.cool = 420; p.a += PI * .8; note(300, .7, "sine", .1, 70); tell("The lantern has dimmed", 120); buzz(30); } }
+  return true;
+}
+function dropLoad(p, back) {                         // the thief lets go: into the line if it was looped, into the water if it tired
+  const d = p.load; if (!d) return; p.load = null;
+  if (back) { line.push({ ...d, hop: 0, x: p.x, y: p.y }); tally.gone--; floats.push({ x: p.x, y: p.y - 30, s: "Got it back!", col: "#fff", l: 1.2, z: 20 }); }
+  else { const q = { x: p.x, y: p.y }; keepIn(q, 26); lost.push({ ...q, a: p.a, s: 1, ph: rnd(9), id: d.id, old: true, was: d.by, shy: d.shy }); }
+}
 
 // Going home: touch the nest and the whole line is safe, hopping in one by one. The nth duckling of a trip is worth n.
 function nestStep() {
   if (line.length && !far(duck, nest, NEST.r + 14)) {
-    tally.chain = max(tally.chain, line.length); if (line.filter(d => d.shy).length >= (lv.goal.withShy || 0)) tally.fit = max(tally.fit, line.length); line.forEach((d, i) => homing.push({ ...d, wait: i * NEST.hop, n: i + 1 }));
-    if (line.length > 2) floats.push({ x: W / 2, y: H * .3, s: `${line.length} home!`, col: "#fff", l: 1.5, z: 28 }); line = []; quack(360); buzz(18);
+    tally.chain = max(tally.chain, line.length); if (line.filter(d => d.shy).length >= (lv.goal.withShy || 0)) tally.fit = max(tally.fit, line.length); line.forEach((d, i) => homing.push({ ...d, hop: 0, wait: i * NEST.hop, n: i + 1 }));
+    if (line.length > 2) floats.push({ x: W / 2, y: H * .3, s: `${line.length} home!`, col: "#fff", l: 1.5, z: 28 }); line = []; glad = 110; quack(360); buzz(18);
   }
   for (const h of homing) {
     const a = atan2(nest.y - h.y, nest.x - h.x); h.a += angDiff(a, h.a) * .3; const v = h.wait-- > 0 ? 1.2 : 4; if (far(h, nest, 9)) { h.x += cos(a) * v; h.y += sin(a) * v; }
@@ -239,8 +279,9 @@ function nestStep() {
 }
 function step() {
   if (freeze > 0) { freeze--; return; }
-  t++; const F = flow(), k = pace(), T = (pond.turn || TURN) * k, V = SPEED * k;
-  speed += clamp(gas - speed, -(gas ? 1 - DRIFT : 2) / EASE, (1 - DRIFT) / EASE);
+  t++; const murk = clouds.some(q => q.n > 60 && !far(q, duck, q.r)) ? .55 : 1, F = flow(), k = pace(), T = (pond.turn || TURN) * k * murk, V = SPEED * k;
+  for (const q of clouds) { q.x += F.x * .5; q.y += F.y * .5; q.n--; } clouds = clouds.filter(q => q.n > 0); if (dim) dim--; lamp = lerp(lamp, dim ? .5 : 1, .06);
+  speed += clamp(gas * murk - speed, -(gas ? 1 - DRIFT : 2) / EASE, (1 - DRIFT) / EASE);
   if (steer && steer !== lastSteer) { lastSteer = steer; spin = 0; }
   const was = dizzy(); duck.a += steer * T;
   let along = false; { const b = shore(duck.x, duck.y); along = glide(b.d, b.nx, b.ny, T); }
@@ -250,7 +291,7 @@ function step() {
   for (const q of stones) { const dx = duck.x - q.x, dy = duck.y - q.y, d = hypot(dx, dy) || 1, g = q.r + 13; if (d < g) { duck.x = q.x + dx / d * g; duck.y = q.y + dy / d * g; } }
   keepIn(duck, 13);
   // the reeds hide her, but thin out while she is in them
-  const hid = hidden(); bed.r = hid ? max(BED.low, bed.r - (BED.r - BED.low) / BED.thin) : min(BED.r, bed.r + (BED.r - BED.low) / BED.grow);
+  const hid = hidden(); bed.r = hid ? max(BED.low, bed.r - (BED.r - BED.low) / BED.thin * (lv && lv.thin || 1)) : min(BED.r, bed.r + (BED.r - BED.low) / BED.grow / (lv && lv.thin || 1));
   if (hid && !bed.on) { note(260, .16, "triangle", .05, 200); if (pikes.length && mode === "play") tell("Hidden. The reeds won't last", 100); } bed.on = hid;
   if (bed.r <= BED.low) { if (!bed.spent && mode === "play") tell("The reeds are too thin to hide you", 120); bed.spent = true; } else if (bed.r > 36) bed.spent = false;
   if (lv && lv.shy) {                             // shy ducklings come out only when she has stopped among the rushes
@@ -265,7 +306,7 @@ function step() {
     if (trail[i].cut) break;                       // a loop that caught something uses up the wake behind it
     if (i >= 14 && crosses(trail[0], trail[1], trail[i], trail[i + 1])) { const ring = trail.slice(0, i + 1); if (area(ring) > 900) { if (closeLoop(ring)) trail[0].cut = true; break; } }
   } }
-  line.forEach((d, i) => { const n = clamp(floor((i + 1) * gap() + 4 / k) - lead, 0, max(0, trail.length - 1)), a = trail[floor(n)], b = trail[min(trail.length - 1, floor(n) + 1)], f = n % 1; if (!a) return; const w = { x: lerp(a.x, b.x, f), y: lerp(a.y, b.y, f), a: a.a }; d.x = lerp(d.x, w.x, .22); d.y = lerp(d.y, w.y, .22); d.a += angDiff(w.a, d.a) * .2; });
+  line.forEach((d, i) => { const n = clamp(floor((i + 1) * gap() + 4 / k) - lead, 0, max(0, trail.length - 1)), a = trail[floor(n)], b = trail[min(trail.length - 1, floor(n) + 1)], f = n % 1; if (!a) return; const w = { x: lerp(a.x, b.x, f), y: lerp(a.y, b.y, f), a: a.a }; if (d.hop > 0) { const q = 1 - min(1, --d.hop / HOP), e = q * q * (3 - 2 * q); d.x = lerp(d.x0, w.x, e); d.y = lerp(d.y0, w.y, e); d.a += angDiff(q ? w.a : atan2(duck.y - d.y, duck.x - d.x), d.a) * .2; return; } d.x = lerp(d.x, w.x, .22); d.y = lerp(d.y, w.y, .22); d.a += angDiff(w.a, d.a) * .2; });
   if (lv && mode === "play") nestStep();
   for (const l of lost) {
     if (l.by) { l.ang += .004; l.x = l.by.x + cos(l.ang) * (l.by.r + 6); l.y = l.by.y + sin(l.ang) * (l.by.r + 6); l.a = l.ang + PI / 2; l.s = min(1, l.s + .04); continue; }      // sits by its stone
@@ -289,24 +330,27 @@ function step() {
   for (const p of pikes) {
     if (p.wait > 0) { p.wait--; continue; }
     if (p.def) { p.age = (p.age || 0) + 1; if (p.age % 720 === 420) p.lookout = 300; }      // green pike tire: seven seconds of hunting, then five of drifting about
-    const v = p.def ? p.def.v * (p.lookout ? .6 : 1) : min(PIKE.top, PIKE.speed + pondNo * .03 + level() * .0065), d = hypot(duck.x - p.x, duck.y - p.y);
+    if (p.load && --p.run <= 0) { dropLoad(p, false); p.cool = 300; }
+    const v = p.def ? p.def.v * (p.load ? 1.7 : p.lookout ? .6 : 1) : min(PIKE.top, PIKE.speed + pondNo * .03 + level() * .0065), d = hypot(duck.x - p.x, duck.y - p.y);
     // a guard circles the nest until she comes near with a line; the others follow her
-    const round = p.def && p.def.guard && (!line.length || far(duck, nest, 190)) ? atan2(p.y - nest.y, p.x - nest.x) + .5 : null, off = angDiff(round === null ? atan2(duck.y - p.y, duck.x - p.x) : atan2(nest.y + sin(round) * 100 - p.y, nest.x + cos(round) * 100 - p.x), p.a);
+    const round = p.def && p.def.guard && (!line.length || far(duck, nest, 190)) ? atan2(p.y - nest.y, p.x - nest.x) + .5 : null, wake = p.def && p.def.k === "razor" && trail[floor(wakeLen() * .4)];      // the razor makes for her wake, a laden thief runs from her
+    const off = angDiff(p.load ? atan2(p.y - duck.y, p.x - duck.x) + sin(t / 60) * .7 : wake ? atan2(wake.y - p.y, wake.x - p.x) : round === null ? atan2(duck.y - p.y, duck.x - p.x) : atan2(nest.y + sin(round) * 100 - p.y, nest.x + cos(round) * 100 - p.x), p.a);
     p.cool = max(0, p.cool - 1); if (hid) { p.lunge = 0; p.lookout = 70; } else if (p.lookout > 0) p.lookout--;      // lost sight of her: it drifts, and needs a second to find her again
-    if (p.lunge > 0) { p.lunge--; const go = p.lunge < 34; p.x += cos(p.a) * (go ? 4.1 : .12); p.y += sin(p.a) * (go ? 4.1 : .12); if (!go) p.a += clamp(off, -.02, .02); if (!p.lunge) p.cool = 60; }
-    else { p.a += p.lookout ? sin(t / 50 + p.x / 40) * .012 : clamp(p.cool > 200 ? 0 : p.cool > 60 ? angDiff(off + PI, 0) : off, -PIKE.turn, PIKE.turn); p.x += cos(p.a) * v + F.x * .5; p.y += sin(p.a) * v + F.y * .5; if (!p.def && level() >= PIKE.lungeFrom && !p.cool && !p.lookout && d < 135 && d > 60 && abs(off) < .35) { p.lunge = 72; note(90, .4, "sawtooth", .08, 190); } }
+    if (p.lunge > 0) { p.lunge--; const go = p.lunge < 34; p.x += cos(p.a) * (go ? 4.1 : .12); p.y += sin(p.a) * (go ? 4.1 : .12); if (!go) p.a += clamp(off, -.02, .02); if (!p.lunge) p.cool = p.def ? 190 : 60; }
+    else { p.a += p.lookout && !p.load ? sin(t / 50 + p.x / 40) * .012 : clamp(p.cool > 200 ? 0 : p.cool > 60 ? angDiff(off + PI, 0) : off, -PIKE.turn, PIKE.turn); p.x += cos(p.a) * v + F.x * .5; p.y += sin(p.a) * v + F.y * .5; if ((p.def ? p.def.lunge : level() >= PIKE.lungeFrom) && !p.cool && !p.lookout && d < 135 && d > 60 && abs(off) < .35) { p.lunge = 72; note(90, .4, "sawtooth", .08, 190); } }
     for (const r of bed.spent ? stones : [...stones, bed]) { const q = hypot(p.x - r.x, p.y - r.y), g = r.r + 17; if (q < g && q > 0) { p.x = r.x + (p.x - r.x) / q * g; p.y = r.y + (p.y - r.y) / q * g; const n = atan2(p.y - r.y, p.x - r.x), o = angDiff(p.a, n + PI); if (abs(o) < PI / 2) p.a += (o < 0 ? -1 : 1) * .07; } }
     { const b = shore(p.x, p.y); if (b.d < 22) { keepIn(p, 22); const o = angDiff(p.a, atan2(b.ny, b.nx)); if (abs(o) < PI / 2) p.a += (o < 0 ? -1 : 1) * .06; } }
-    const nx = p.x + cos(p.a) * 15, ny = p.y + sin(p.a) * 15;
+    const kd = p.def && pikeKind(p.def), z = kd && kd.big || 1, nx = p.x + cos(p.a) * 15 * z, ny = p.y + sin(p.a) * 15 * z;
+    if (kd && kd.kills && !hid && d < 190 && t % (d < 110 ? 28 : 46) === 0) { note(70, .13, "sine", .2, 46); note(62, .12, "sine", .14, 42, .13); }      // a heartbeat as it nears
     if (hid) continue;                             // the whole family is safe while Mum is in the reeds
-    if (!p.def && hypot(nx - duck.x, ny - duck.y) < 18) { burst(duck.x, duck.y, "#fff", 30, 4.5); shake = 14; buzz([60, 40, 90]); note(300, .5, "triangle", .18, 70); quack(300, .1); if (mode === "demo") return start("demo", pondNo); mode = "dying"; dying = 62; return; }
-    if (!p.cool || p.lunge) { const i = line.findIndex(q => hypot(nx - q.x, ny - q.y) < 13); if (i >= 0) scatter(i, p); }
+    if ((!p.def || kd.kills && p.cool <= 60) && hypot(nx - duck.x, ny - duck.y) < 18) { burst(duck.x, duck.y, "#fff", 30, 4.5); shake = 14; buzz([60, 40, 90]); note(300, .5, "triangle", .18, 70); quack(300, .1); if (mode === "demo") return start("demo", pondNo); mode = "dying"; dying = 62; return; }
+    if (!harm(p, nx, ny) && (!p.cool || p.lunge)) { const i = line.findIndex(q => hypot(nx - q.x, ny - q.y) < 13); if (i >= 0) scatter(i, p); }
   }
   if (tutor === 1 && t === 30) tell(HOW, 480);
   if (tutor === 2 && t % 400 === 0) tell("Cross your own wake to close the loop", 240);
 }
 function fx() {
-  shake *= .88; for (const p of parts) { p.x += p.vx; p.y += p.vy; p.vx *= .96; p.vy *= .96; p.l -= .025; } for (const p of floats) { p.y -= .65; p.l -= .017; } for (const l of loops) l.l -= .03;
+  shake *= .88; if (glad > 0) { glad--; if (glad % 16 === 8 && mode !== "demo") parts.push({ x: duck.x + rnd(-9, 9), y: duck.y - 14, vx: rnd(-.3, .3), vy: -.9, r: 6, col: "#ff8fb0", l: 1, heart: 1 }); } for (const p of parts) { p.x += p.vx; p.y += p.vy; p.vx *= .96; p.vy *= .96; p.l -= .025; } for (const p of floats) { p.y -= .65; p.l -= .017; } for (const l of loops) l.l -= .03;
   parts = parts.filter(p => p.l > 0); floats = floats.filter(p => p.l > 0); loops = loops.filter(l => l.l > 0); if (say && --say.n <= 0) say = null;
   const F = flow(); if (pond.wind) { const p = t % 560, w = floor(t / 560) % 2 ? -1 : 1; if (p > 250 && p < 540 && t % 5 === 0) leaves.push({ x: w > 0 ? -10 : W + 10, y: rnd(H), w, a: rnd(TAU), s: rnd(.7, 1.3), col: pick(["#e8843c", "#d9b13b", "#c4532f"]) }); }
   for (const l of leaves) { l.x += l.w * (2 + abs(F.x) * 5) * l.s; l.y += sin(t / 14 + l.a) * .7; l.a += .05; } leaves = leaves.filter(l => l.x > -20 && l.x < W + 20);
@@ -326,13 +370,28 @@ function bot() {
   steer = toward(angDiff(to - k * off, duck.a));                              // aim to pass beside it, not over it
 }
 // A level's player: gathers a line of the size it wants, then goes home.
+const rut = { s: "", t: 0 };
 function levelBot(want) {
   if (tally.chain >= want) want = 1;                   // the long one is home: any few will do now
   gas = 1; const g = lv.goal, inLine = f => line.filter(f).length, only = (l, ps) => { const all = lost, p = pikes; lost = l; if (ps) pikes = ps; bot(); lost = all; pikes = p; };
   const shyNeed = g.withShy ? g.withShy - inLine(d => d.shy) : (g.shy || 0) - tally.shy - inLine(d => d.shy);
+  // the killer above all: into the rushes, or round it, or away
+  const k = pikes.filter(p => p.def && pikeKind(p.def).kills && !p.wait && p.cool <= 60).sort((a, b) => hypot(a.x - duck.x, a.y - duck.y) - hypot(b.x - duck.x, b.y - duck.y))[0];
+  if (k) {
+    const d = hypot(k.x - duck.x, k.y - duck.y), b = hypot(bed.x - duck.x, bed.y - duck.y), hunt = g.killer > tally.killers || g.trap > tally.trapped || line.length < 3, away = angDiff(atan2(duck.y - k.y, duck.x - k.x), duck.a), to = angDiff(atan2(k.y - duck.y, k.x - duck.x), duck.a);
+    if (hidden() && d < 150) { plan = null; steer = gas = 0; return; }
+    if (k.lunge) { plan = null; steer = abs(to) < 1.2 ? -(sign(to) || 1) : 0; return; }
+    if (d < 130 && !bed.spent && bed.r > 36 && b < 150 && b < hypot(bed.x - k.x, bed.y - k.y)) { plan = null; steer = toward(angDiff(atan2(bed.y - duck.y, bed.x - duck.x), duck.a)); return; }
+    if (plan && hunt && d > 42) return only([{ ...k, s: 1 }], []);
+    if (d < 78) { plan = null; steer = abs(away) < .5 ? 0 : sign(away); return; }
+    if (hunt && (g.killer > tally.killers || d < 125)) return only([{ ...k, s: 1 }], []);
+    if (d < 115 && abs(to) < 1.1) { plan = null; steer = -(sign(to) || 1); return; }
+  }
+  // nothing new for 20 seconds: going round in circles, so swim off somewhere else, as a person would
+  { const now = [tally.got, tally.home, line.length, tally.trapped].join(); if (now !== rut.s || t < rut.t) { rut.s = now; rut.t = t; } else if ((t - rut.t) % 1200 > 1090) { plan = null; steer = 0; return; } }
   // pike first: loop one that comes close to the line, or any at all if the level asks for it
   if (lv.pikes) {
-    const near = pikes.filter(p => !p.wait).sort((a, b) => hypot(a.x - duck.x, a.y - duck.y) - hypot(b.x - duck.x, b.y - duck.y)), p = near[0];
+    const near = pikes.filter(p => !p.wait && !(p.def && pikeKind(p.def).kills) && (g.trap > tally.trapped || pikeKind(p.def).loses)).sort((a, b) => hypot(a.x - duck.x, a.y - duck.y) - hypot(b.x - duck.x, b.y - duck.y)), p = near[0];
     if (p && line.length < 3 && (g.trap > tally.trapped || !far(p, duck, 120))) return only([{ ...p, s: 1 }], []);
     if (p && line.length && !far(p, duck, 105) && !p.cool) { plan = null; const away = angDiff(atan2(duck.y - p.y, duck.x - p.x), duck.a); steer = abs(away) < .9 ? 0 : sign(away); return; }
     if (p && line.length < want && !(shyNeed > 0)) { const calm = lost.filter(l => near.every(p => far(p, l, 140)) && far(nest, l, 100)); if (calm.length) return only(calm, []); }
@@ -352,7 +411,7 @@ function levelBot(want) {
   plan = null; if (dizzy()) { steer = 0; return; } const aim = lv.rocks && hypot(nest.x - duck.x, nest.y - duck.y) > 130 && abs(duck.y - nest.y) > 24 ? { x: lerp(nest.x, W / 2, .8), y: nest.y } : nest; steer = toward(angDiff(atan2(aim.y - duck.y, aim.x - duck.x), duck.a));
 }
 function tick() {
-  if (mode === "demo") { bot(); step(); } else if (mode === "play") { readHands(); step(); } else if (mode === "dying") { if (--dying <= 0) finish(); } else if (mode === "won") { if (--dying <= 0) won(); }
+  if (mode === "demo") { bot(); step(); } else if (mode === "play") { readHands(); step(); } else if (mode === "dying") { if (--dying <= 0) { if (lv) playLevel(lv, "The killer pike caught her. Try again"); else finish(); } } else if (mode === "won") { if (--dying <= 0) won(); }
   if (mode !== "paused") fx();
 }
 
@@ -390,12 +449,19 @@ function duckling(id, small) {
   if (x === "hat") { circ(5, 0, 3.9, "#fff"); circ(5, 0, 2.3, "#2f63b8"); }
   if (x === "crown") { circ(5, 0, 3.7, "#fff3b0"); for (let i = 0; i < 5; i++) circ(5 + cos(i * TAU / 5) * 3.5, sin(i * TAU / 5) * 3.5, 1.3, "#d8402f"); circ(5, 0, 1.7, "#e8a300"); }
 }
-const drawMum = () => { oval(-3, 3, 20, 14, 0, "#00283a2e"); poly([[-14, -7], [-25, 0], [-14, 7]], "#f4efe4"); oval(-2, 0, 17, 12.5, 0, "#fffaf0"); const f = sin(t / 6) * 1.2; oval(-5, -7 - f, 11, 5, .15, "#efe6d4"); oval(-5, 7 + f, 11, 5, -.15, "#efe6d4"); circ(13, 0, 8.5, "#fffdf7"); poly([[20, -4], [29, 0], [20, 4]], "#ff9640"); for (const k of [-1, 1]) { circ(15.5, k * 4.4, 1.8, "#26304a"); circ(12, k * 6.6, 1.8, "#ffc9c2"); } };
+const drawMum = () => { oval(-3, 3, 20, 14, 0, "#00283a2e"); poly([[-14, -7], [-25, 0], [-14, 7]], "#f4efe4"); oval(-2, 0, 17, 12.5, 0, "#fffaf0"); const f = sin(t / 6) * 1.2; oval(-5, -7 - f, 11, 5, .15, "#efe6d4"); oval(-5, 7 + f, 11, 5, -.15, "#efe6d4"); circ(13, 0, 8.5, "#fffdf7"); poly([[20, -4], [29, 0], [20, 4]], "#ff9640"); for (const k of [-1, 1]) { if (glad > 0) { g2.strokeStyle = "#26304a"; g2.lineWidth = 1.7; g2.lineCap = "round"; g2.beginPath(); g2.arc(14.2, k * 4.4, 2.3, -1.25, 1.25); g2.stroke(); } else circ(15.5, k * 4.4, 1.8, "#26304a"); circ(12, k * 6.6, glad > 0 ? 2.3 : 1.8, glad > 0 ? "#ff9fae" : "#ffc9c2"); } };      // pleased: eyes shut, cheeks pink
+function pikeMarks(k) {                              // so each can be told by shape as well as colour
+  if (k === "thief") oval(16, 0, 5.5, 8.4, 0, "#3a1c0c");
+  if (k === "mud") for (const q of [-1, 1]) { g2.strokeStyle = "#4a3421"; g2.lineWidth = 1.8; g2.beginPath(); g2.moveTo(24, q * 3); g2.quadraticCurveTo(33, q * 5, 35, q * 12); g2.stroke(); oval(-6, q * 3, 5, 2.4, 0, "#4a3421"); }
+  if (k === "razor") poly([[-24, 0], [-20, -4], [-16, 0], [-12, -4.5], [-8, 0], [-4, -4.5], [0, 0], [4, -4], [8, 0], [4, 4], [0, 0], [-4, 4.5], [-8, 0], [-12, 4.5], [-16, 0], [-20, 4]], "#dcefff");
+  if (k === "killer") { for (const q of [-1, 1]) for (let i = 0; i < 4; i++) poly([[17 + i * 3, q * (6.6 - i * 1.1)], [19.6 + i * 3, q * (5.6 - i * 1.1)], [19.4 + i * 3, q * (9 - i * 1.1)]], "#f4f1e6"); g2.strokeStyle = "#c98f8f"; g2.lineWidth = 1.5; for (const [a, b, e, f] of [[-15, -5, -6, 4], [-11, -6, -2, 3], [2, 5, 9, -4]]) { g2.beginPath(); g2.moveTo(a, b); g2.lineTo(e, f); g2.stroke(); } }
+  if (k === "shadow") for (const q of [-14, -4, 6]) circ(q, 0, 2.6, "#cfa8ff");
+}
 function drawPike(p) {
-  if (p.wait > 0) { const k = 1 - p.wait / 100; c.globalAlpha = .15 + k * .5; at(p.x, p.y, p.a, .4 + k * .6, () => oval(-4, 0, 32, 10, 0, "#17404f")); c.globalAlpha = .55 + .45 * sin(p.wait / 5); circ(p.x, p.y, 12, "#ff6b4a"); text("!", p.x, p.y + 1, 17); c.globalAlpha = 1; return; }
+  if (p.wait > 0) { const k = max(0, 1 - p.wait / 100), z = p.def && pikeKind(p.def).big || 1; c.globalAlpha = .15 + k * .5; at(p.x, p.y, p.a, (.4 + k * .6) * z, () => oval(-4, 0, 32, 10, 0, "#17404f")); c.globalAlpha = .55 + .45 * sin(p.wait / 5); circ(p.x, p.y, 12, "#ff6b4a"); text("!", p.x, p.y + 1, 17); c.globalAlpha = 1; return; }
   if (p.lookout) text("?", p.x, p.y - 24, 20, "#ffffffcc");
-  const wind = p.lunge > 34, col = p.def ? (p.cool > 60 ? "#6c9a5e" : "#2f6b3a") : p.cool > 60 ? "#3f7080" : "#17404f";
-  at(p.x + (wind ? rnd(-1, 1) : 0), p.y, p.a, 1, () => { const s = sin(t / (p.lunge ? 2 : 7)) * 5; c.globalAlpha = .88; oval(-2, 0, 30, 9, 0, col); poly([[-24, 0], [-42, -10 + s], [-37, s * .5], [-42, 10 + s]], col); poly([[-4, -7], [-14, -17], [-13, -6]], col); poly([[-4, 7], [-14, 17], [-13, 6]], col); c.globalAlpha = 1; for (const q of [-12, -5, 2, 9]) oval(q, 0, 1.6, 4, 0, "#ffffff22"); const e = p.lunge ? "#ff5b3a" : "#ffe14d"; for (const k of [-4, 4]) { circ(17, k, p.lunge ? 3.4 : 2.7, e); circ(18, k, 1.2, "#111"); } });
+  const kd = p.def && pikeKind(p.def), wind = p.lunge > 34, col = kd ? (p.cool > 60 ? kd.tired : kd.col) : p.cool > 60 ? "#3f7080" : "#17404f";
+  at(p.x + (wind ? rnd(-1, 1) : 0), p.y, p.a, kd && kd.big || 1, () => { const s = sin(t / (p.lunge ? 2 : 7)) * 5; c.globalAlpha = .88; oval(-2, 0, 30, 9, 0, col); poly([[-24, 0], [-42, -10 + s], [-37, s * .5], [-42, 10 + s]], col); poly([[-4, -7], [-14, -17], [-13, -6]], col); poly([[-4, 7], [-14, 17], [-13, 6]], col); c.globalAlpha = 1; for (const q of [-12, -5, 2, 9]) oval(q, 0, 1.6, 4, 0, "#ffffff22"); if (kd) pikeMarks(p.def.k); if (p.load) at(30, 0, 1.2, .9, () => duckling(p.load.id)); const e = p.lunge ? "#ff5b3a" : kd ? kd.eye : "#ffe14d"; for (const k of [-4, 4]) { circ(17, k, p.lunge ? 3.4 : 2.7, e); circ(18, k, 1.2, "#111"); } });
 }
 function drawNest() {
   const ready = line.length && (lv.goal.chain ? line.length >= lv.goal.chain : true), q = nest; if (ready) { c.strokeStyle = `rgba(255,216,77,${.55 + .35 * sin(t / 8)})`; c.lineWidth = 4; c.beginPath(); c.arc(q.x, q.y, NEST.r + 9 + 3 * sin(t / 8), 0, TAU); c.stroke(); }
@@ -417,12 +483,12 @@ function render() {
     if (p.f && !pond.wind) { for (let k = 0; k < 6; k++) oval(cos(k * TAU / 6) * 6, sin(k * TAU / 6) * 6, 6, 3.2, k * TAU / 6, "#ffc2dc"); circ(0, 0, 3.5, "#ffe58a"); } });
   circ(bed.x, bed.y, bed.r + 6, "#0f4b3f30"); circ(bed.x, bed.y, bed.r, pond.night ? "#1f5a45aa" : "#2f7d5088");
   if (nest) drawNest();
-  for (const l of loops) { c.globalAlpha = l.l * .6; poly(l.pts.map(p => [p.x, p.y]), l.ok ? "#fff6b8" : "#d6f6f3"); } c.globalAlpha = 1;
+  for (const l of loops) { c.globalAlpha = l.l * .6; poly(l.pts.map(p => [p.x, p.y]), l.ok ? "#fff6b8" : "#d6f6f3"); if (l.ok) { const m = l.mid = l.mid || { x: l.pts.reduce((a, p) => a + p.x, 0) / l.pts.length, y: l.pts.reduce((a, p) => a + p.y, 0) / l.pts.length }; for (const k of [0, .16, .32]) { const q = 1 - l.l - k; if (q <= 0) continue; const z = 1 + q * .5; c.globalAlpha = .75 * (1 - q); c.strokeStyle = "#fffbe0"; c.lineWidth = 3.5 * (1 - q * .7); c.beginPath(); l.pts.forEach((p, i) => i ? c.lineTo(m.x + (p.x - m.x) * z, m.y + (p.y - m.y) * z) : c.moveTo(m.x + (p.x - m.x) * z, m.y + (p.y - m.y) * z)); c.closePath(); c.stroke(); } } } c.globalAlpha = 1;      // a good loop spreads in rings
   if ((tutor || lv && lv.teach && !line.length && !tally.home) && lost[0] && mode === "play") { const l = lost[0]; c.setLineDash([3, 10]); c.lineWidth = 4; c.strokeStyle = "#ffffffaa"; c.beginPath(); c.arc(l.x, l.y, 52, t / 30, t / 30 + TAU); c.stroke(); c.setLineDash([]); }
   const n = min(trail.length, wakeLen()); let dead = false;
   for (let i = 4; i < n - 3; i += 3) { if (trail[i].cut || trail[i - 1].cut || trail[i - 2].cut) dead = true; c.strokeStyle = `rgba(255,255,255,${(dead ? .1 : .62) * (1 - i / n)})`; c.lineWidth = dead ? 3 : 5; c.beginPath(); c.moveTo(trail[i].x, trail[i].y); c.lineTo(trail[i + 3].x, trail[i + 3].y); c.stroke(); }
   for (const l of lost) { c.strokeStyle = l.id === "sunny" ? `rgba(255,255,255,${.4 + .25 * sin(t / 9 + l.ph)})` : `rgba(255,240,150,${.7 + .3 * sin(t / 6)})`; c.lineWidth = l.id === "sunny" ? 1.6 : 2.6; c.beginPath(); c.arc(l.x, l.y, 16 + 3 * sin(t / 12 + l.ph), 0, TAU); c.stroke(); at(l.x, l.y, l.a, l.s * 1.1, () => duckling(l.id)); }
-  for (let i = line.length - 1; i >= 0; i--) at(line[i].x, line[i].y, line[i].a, .98, () => { duckling(line[i].id); if (line[i].shy) { circ(8, -4, 1.7, "#ff9fae"); circ(8, 4, 1.7, "#ff9fae"); } });
+  for (let i = line.length - 1; i >= 0; i--) { const d = line[i], up = d.hop > 0 && d.hop < HOP ? sin(d.hop / HOP * PI) : 0; if (up) oval(d.x + 2, d.y + 3, 8, 5, 0, "#00283a30"); at(d.x, d.y - up * 16, d.a, .98 + up * .4, () => { duckling(d.id); if (d.shy) { circ(8, -4, 1.7, "#ff9fae"); circ(8, 4, 1.7, "#ff9fae"); } }); }
   for (const h of homing) at(h.x, h.y, h.a, .98, () => duckling(h.id));
   for (const p of pikes) drawPike(p);
   if (mode === "ready" || mode === "won" || mode === "demo" || mode === "play" || mode === "paused") at(duck.x, duck.y, duck.a, 1, drawMum);
@@ -433,15 +499,16 @@ function render() {
   for (let k = 0; k < 46; k++) { const a = k * 2.4 + bed.ph, q = BED.r * Math.sqrt((k + .5) / 46); if (q > bed.r) break; const x = bed.x + cos(a) * q, y = bed.y + sin(a) * q + 7, w = sin(t / 28 + k) * 2.5, near = max(0, 1 - hypot(x - duck.x, y - duck.y) / 26) * (x < duck.x ? -7 : 7), h = 17 + k % 5 * 2; c.strokeStyle = ["#4f9a4c", "#6db562", "#87c873"][k % 3]; c.lineWidth = 3; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x, y - h * .6, x + w + near, y - h); c.stroke(); if (k % 4 === 0) { c.strokeStyle = "#7a4a2a"; c.lineWidth = 5; c.beginPath(); c.moveTo(x + w + near, y - h); c.lineTo(x + w + near, y - h - 7); c.stroke(); } }
   c.globalAlpha = 1;
   if (bed.shy) for (let k = 0; k < bed.shy; k++) if (t % 260 > 24 + k * 30) at(bed.x + (k ? 17 : -13), bed.y + (k ? 9 : -7) + sin(t / 40 + k) * 1.5, k ? 2.6 : .5, .85, () => { duckling("sunny"); circ(8, -4, 1.7, "#ff9fae"); circ(8, 4, 1.7, "#ff9fae"); });      // peeping out
+  for (const q of clouds) { const a = min(1, q.n / 90, (q.of - q.n) / 30); for (let i = 0; i < 11; i++) { const z = i * 2.4 + q.ph, d = q.r * .62 * Math.sqrt(i / 11); c.globalAlpha = a * .5; circ(q.x + cos(z) * d + sin(t / 70 + i) * 4, q.y + sin(z) * d + cos(t / 80 + i) * 4, q.r * .48, i % 2 ? "#7a5c3c" : "#8d6e4b"); } c.globalAlpha = 1; }
   if (fly) at(fly.x, fly.y, sin(t / 23 + fly.ph) * .5, fly.n < 120 && t % 20 < 8 ? .6 : 1, () => { const f = abs(sin(t * .9)) * 3; for (const k of [-1, 1]) { oval(3, k * 9, 3 + f * .3, 9, k * .25, "#e6fbffc4"); oval(-4, k * 8, 3 + f * .3, 8, -k * .3, "#e6fbffc4"); } oval(-6, 0, 13, 2.2, 0, "#17a0b8"); circ(7, 0, 4, "#0f7f96"); });
   for (const l of leaves) { oval(l.x, l.y, 6 * l.s, 3 * l.s, l.a, l.col); }
   if (pond.night) {
     if (dark.width !== cv.width >> 1) { dark.width = cv.width >> 1; dark.height = cv.height >> 1; } const d = dark.getContext("2d"), k = K * D / 2; d.setTransform(k, 0, 0, k, 0, 0); d.globalCompositeOperation = "source-over"; d.clearRect(0, 0, W, H); d.fillStyle = "#060d24e8"; d.fillRect(0, 0, W, H); d.globalCompositeOperation = "destination-out";
     const hole = (x, y, r, a) => { const g = d.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(0,0,0,${a})`); g.addColorStop(.55, `rgba(0,0,0,${a * .8})`); g.addColorStop(1, "rgba(0,0,0,0)"); d.fillStyle = g; d.fillRect(x - r, y - r, r * 2, r * 2); };
-    hole(duck.x, duck.y, lv ? lv.light : 150, 1); hole(bed.x, bed.y, 80, .4); if (nest) hole(nest.x, nest.y, 62, .8); for (const l of lost) hole(l.x, l.y, l.id === "moonbeam" ? 70 : 34, .55 + .2 * sin(t / 20 + l.ph)); if (fly) hole(fly.x, fly.y, 50, .8);
-    c.drawImage(dark, 0, 0, W, H); for (const p of pikes) if (!p.wait) at(p.x, p.y, p.a, 1, () => { circ(17, -4, 2.6, p.lunge ? "#ff5b3a" : "#ffe14d"); circ(17, 4, 2.6, p.lunge ? "#ff5b3a" : "#ffe14d"); });
+    hole(duck.x, duck.y, (lv ? lv.light : 150) * lamp, 1); hole(bed.x, bed.y, 80, .4); if (nest) hole(nest.x, nest.y, 62, .8); for (const l of lost) hole(l.x, l.y, l.id === "moonbeam" ? 70 : 34, .55 + .2 * sin(t / 20 + l.ph)); if (fly) hole(fly.x, fly.y, 50, .8);
+    c.drawImage(dark, 0, 0, W, H); for (const p of pikes) if (!p.wait) at(p.x, p.y, p.a, 1, () => { const e = p.lunge ? "#ff5b3a" : p.def ? pikeKind(p.def).eye : "#ffe14d"; circ(17, -4, 2.6, e); circ(17, 4, 2.6, e); });
   }
-  for (const p of parts) { c.globalAlpha = p.l; circ(p.x, p.y, p.r * p.l, p.col); }
+  for (const p of parts) { c.globalAlpha = p.l; if (p.heart) text("♥", p.x, p.y, 15, p.col); else circ(p.x, p.y, p.r * p.l, p.col); }
   for (const p of floats) { c.globalAlpha = min(1, p.l * 2); c.lineJoin = "round"; c.strokeStyle = "#0b3a4a88"; c.lineWidth = 4; const z = p.z * W / 400; c.font = `800 ${z}px ${FONT}`; c.textAlign = "center"; c.textBaseline = "middle"; const w = c.measureText(p.s).width / 2 + 8, x = clamp(p.x, w, W - w); c.strokeText(p.s, x, p.y); text(p.s, x, p.y, z, p.col); }
   c.globalAlpha = 1; c.restore();
   if (mode === "play" || mode === "dying" || mode === "paused" || mode === "won") {
@@ -491,7 +558,8 @@ function finish() {
   const news = newKinds.map(id => `New duckling: ${kind(id).name}`), unl = PONDS.map((p, i) => i).filter(i => lockedBefore > 0 && i >= lockedBefore && open(i)); unl.forEach(i => news.push(`${PONDS[i].name} is open`)); if (isDaily && S.streak > 1) news.push(`${S.streak} days running`);
   $("news").innerHTML = news.map(n => `<div>${n}</div>`).join(""); if (unl.length) { S.pond = unl[unl.length - 1]; save(); }
   const nx = PONDS.findIndex((_, i) => !open(i)); $("bar").hidden = $("barnote").hidden = nx < 0; if (nx > 0) { const a = PONDS[nx - 1].need, b = PONDS[nx].need; $("bar").firstElementChild.style.width = (S.saved - a) / (b - a) * 100 + "%"; $("barnote").textContent = `${b - S.saved} more to open ${PONDS[nx].name}`; }
-  $("share").hidden = !(navigator.share || navigator.clipboard); $("share").textContent = "Share"; overAt = performance.now(); if (top && prev) [0, 2, 4, 5].forEach((n, i) => { const m = mode; mode = "play"; chime(n, i * .09); mode = m; }); show("over");
+  overAt = performance.now(); if (top && prev) [0, 2, 4, 5].forEach((n, i) => { const m = mode; mode = "play"; chime(n, i * .09); mode = m; }); show("over");
+  makeCard({ pond: pondNo, head: brag({ found: newKinds[0] && kind(newKinds[0]).name, days: isDaily && S.streak, best: top && prev }), sub: isDaily ? `Today’s pond: ${pond.name}` : pond.name, stars: null, points: score, ids: tally.fam.slice(0, 20) });
 }
 let overAt = 0;
 function won() {
@@ -499,13 +567,21 @@ function won() {
   S.stars[l.id] = was | now; S.wins[l.id] = (S.wins[l.id] || 0) + 1; const longest = tally.chain > S.chain && tally.chain > 1; S.chain = max(S.chain, tally.chain); S.seen = true; save();
   const have = S.stars[l.id]; $("wname").textContent = levelName(l); $("wstars").innerHTML = [1, 2, 4].map((b, i) => `<u class="${have & b ? "on" : ""}${now & ~was & b ? " new" : ""}" style="--i:${i}">★</u>`).join(""); $("wstars").setAttribute("aria-label", `${nStars(l)} of 3 stars`);
   $("wscore").textContent = `${score} point${score === 1 ? "" : "s"}${longest ? ` · longest chain yet: ${tally.chain}` : ""}`;
-  $("wmiss").textContent = !(have & 2) ? `For another star, bring ${l.star} home in one trip.` : !(have & 4) && !l.time ? `For the last star, lose no ducklings. The pike scattered ${tally.gone}.` : !(have & 4) ? `For the last star, finish in ${l.time} seconds. That took ${secs}.` : "All three stars!";
+  $("wmiss").textContent = !(have & 2) ? `For another star, bring ${l.star} home in one trip.` : !(have & 4) && !l.time ? `For the last star, lose no ducklings. This time ${tally.gone} got away.` : !(have & 4) ? `For the last star, finish in ${l.time} seconds. That took ${secs}.` : "All three stars!";
   const news = []; if (chapterDone(l.pond) && !wasDone) news.push(`${PONDS[l.pond].name} finished!`); PONDS.forEach((p, i) => { if (open(i) && !wasOpen[i]) news.push(`${p.name} is open in Endless`); }); $("wnews").innerHTML = news.map(n => `<div>${n}</div>`).join("");
   const nx = LEVELS[LEVELS.indexOf(l) + 1]; $("wnext").hidden = !nx; $("wmore").hidden = !!nx; overAt = performance.now(); show("won");
+  const fin = chapterDone(l.pond) && !wasDone; makeCard({ pond: l.pond, head: brag({ last: fin && PONDS[l.pond].name, all: have === 7 && was !== 7, longest: longest && tally.chain, killer: tally.killers, done: 1 }), sub: levelName(l), stars: nStars(l), points: score, ids: tally.fam.slice(0, 20) });
 }
-function playLevel(l) { wake_audio(); letGo(); S.tries[l.id] = (S.tries[l.id] || 0) + 1; save(); start("play", l.pond, false, l);
+function playLevel(l, why = "") { wake_audio(); letGo(); S.tries[l.id] = (S.tries[l.id] || 0) + 1; save(); start("play", l.pond, false, l);
   // the goal first, in the middle, with the pond standing still until she is sent off
-  mode = "ready"; overAt = performance.now(); $("rname").textContent = levelName(l); $("rgoal").innerHTML = goalParts(l.goal).map(q => `<b>${q[0]}</b>`).join("<i>and</i>"); $("rhint").textContent = l.hint || HOW; show("ready");
+  mode = "ready"; overAt = performance.now(); $("rname").textContent = levelName(l); $("rgoal").innerHTML = goalParts(l.goal).map(q => `<b>${q[0]}</b>`).join("<i>and</i>"); $("rwhy").textContent = why; $("rwhy").hidden = !why; $("rhint").textContent = l.hint || HOW; showPikes(l); show("ready");
+}
+function showPikes(l) {                               // who is in the water, with a picture of each
+  $("rpikes").innerHTML = ""; for (const k of new Set((l.pikes || []).map(d => d.k || "green"))) {
+    const v = document.createElement("canvas"), d = document.createElement("div"), was = c; v.width = 210; v.height = 120; const x = v.getContext("2d"), z = 2.5 / (PIKES[k].big ? 1.25 : 1); x.setTransform(z, 0, 0, z, 112, 60);
+    g2 = c = x; const keep = t; t = 0; drawPike({ x: 0, y: 0, a: 0, wait: 0, cool: 0, def: { k } }); t = keep; g2 = c = was;
+    const s = document.createElement("span"); s.innerHTML = `<b>${PIKES[k].name}</b> ${PIKES[k].does}`; d.append(v, s); $("rpikes").append(d);
+  }
 }
 function setOff() { if (mode !== "ready" || tooSoon()) return; wake_audio(); letGo(); mode = "play"; last = performance.now(); show(null); }
 function album() {
@@ -522,7 +598,7 @@ $("prev").onclick = () => ponds(look - 1); $("next").onclick = () => ponds(look 
 $("play").onclick = () => { S.pond = look; save(); play(look, false); }; $("daily").onclick = () => play(todaysPond(), true);
 $("again").onclick = () => { if (performance.now() - overAt > 350) play(pondNo, isDaily); }; $("tohome").onclick = () => home(S.pond); $("toalbum").onclick = album; $("aback").onclick = () => home(look);
 $("mute").onclick = () => { S.muted = !S.muted; save(); drawHome(); };
-$("share").onclick = async () => { const s = `Duck Loop, ${isDaily ? "today’s pond (" + pond.name + ")" : pond.name}: ${score} points, a family of ${tally.most} 🦆`; try { if (navigator.share) await navigator.share({ text: s }); else { await navigator.clipboard.writeText(s); $("share").textContent = "Copied"; } } catch { } };
+$("share").onclick = $("wshare").onclick = shareCard;
 
 // ------------------------------------------------------------------ input, size, clock
 // Each finger is followed by its own id, and its side is where it is now. Two on one side count as one.
