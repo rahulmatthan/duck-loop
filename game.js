@@ -20,7 +20,8 @@ const NEST = { r: 27, hop: 9 };                            // its size, and the 
 
 // ------------------------------------------------------------------ the levels: one entry each, no code of their own. Ids are permanent.
 // w pond width | nest [0 left, 1 right; how far down] | ducks kept in the water | mates: how often they turn up in pairs
-// goal {home, chain, loop} | star: the chain for the second star | time: seconds for the third | hint: said at the start
+// wind: how strong the gusts are | from: the side the ducklings turn up on | group: how many gather | fly: a dragonfly visits
+// goal {home, chain, loop, fly} | star: the chain for the second star | time: seconds for the third | hint: said at the start
 const LEVELS = [
   { id: "lily-1", pond: 0, w: 300, nest: [0, .5], ducks: 1, mates: 0, goal: { home: 1 }, star: 2, time: 45, teach: 1 },
   { id: "lily-2", pond: 0, w: 330, nest: [1, .42], ducks: 3, mates: .2, goal: { home: 3 }, star: 3, time: 75, hint: "One at a time, or all together" },
@@ -28,6 +29,12 @@ const LEVELS = [
   { id: "lily-4", pond: 0, w: 365, nest: [1, .6], ducks: 5, mates: .8, goal: { loop: 2, home: 4 }, star: 5, time: 110, hint: "Look for two close together" },
   { id: "lily-5", pond: 0, w: 365, nest: [0, .62], ducks: 5, mates: .4, goal: { chain: 5 }, star: 7, time: 110, hint: "Longer lines are worth much more" },
   { id: "lily-6", pond: 0, w: 365, nest: [1, .34], ducks: 6, mates: .5, goal: { chain: 8 }, star: 10, time: 140, hint: "The big one: 8 in one trip" },
+  { id: "windy-1", pond: 1, w: 400, wind: .55, nest: [0, .45], ducks: 5, mates: .4, goal: { home: 4 }, star: 4, time: 80, hint: "Watch the leaves: they show the gusts" },
+  { id: "windy-2", pond: 1, w: 400, wind: .6, nest: [1, .4], from: 0, ducks: 5, mates: .4, goal: { chain: 4 }, star: 6, time: 80, hint: "The nest is on the far bank" },
+  { id: "windy-3", pond: 1, w: 400, wind: .6, nest: [0, .6], ducks: 5, mates: .4, fly: 1, goal: { fly: 1, home: 6 }, star: 6, time: 110, hint: "Loop the dragonfly before it flies off" },
+  { id: "windy-4", pond: 1, w: 400, wind: .7, nest: [1, .58], ducks: 6, mates: .9, group: 3, goal: { loop: 3, home: 6 }, star: 7, time: 120, hint: "Find three together and swim wide" },
+  { id: "windy-5", pond: 1, w: 400, wind: 1, nest: [0, .34], ducks: 6, mates: .5, goal: { chain: 7 }, star: 9, time: 120, hint: "The gusts are stronger now" },
+  { id: "windy-6", pond: 1, w: 400, wind: 1, nest: [1, .5], from: 0, ducks: 7, mates: .5, goal: { chain: 9, home: 12 }, star: 12, time: 170, hint: "9 in one trip, and 12 in all" },
 ];
 
 const PONDS = [
@@ -70,7 +77,7 @@ const stars = l => S.stars[l.id] || 0, nStars = l => [1, 2, 4].filter(b => stars
 const chapterDone = p => { const a = LEVELS.filter(l => l.pond === p); return a.length > 0 && a.every(l => stars(l) & 1); };
 const nextLevel = () => { let i = LEVELS.findIndex(l => !(stars(l) & 1)); if (i < 0) i = LEVELS.findIndex(l => stars(l) !== 7); return LEVELS[max(0, i)]; };
 const levelName = l => `${PONDS[l.pond].name} ${l.id.split("-")[1]}`;
-const goalParts = g => [g.loop && [`Catch ${g.loop} in one loop`, tally.big >= g.loop], g.chain && [`Chain of ${g.chain}`, tally.chain >= g.chain], g.home && [`Bring ${g.home} home`, tally.home >= g.home]].filter(Boolean);
+const goalParts = g => [g.fly && ["Catch a dragonfly", tally.fly >= g.fly], g.loop && [`Catch ${g.loop} in one loop`, tally.big >= g.loop], g.chain && [`Chain of ${g.chain}`, tally.chain >= g.chain], g.home && [`Bring ${g.home} home`, tally.home >= g.home]].filter(Boolean);
 const goalText = l => goalParts(l.goal).map((q, i) => i ? q[0].toLowerCase() : q[0]).join(", ");
 const open = i => S.saved >= PONDS[i].need || i > 0 && chapterDone(i - 1);
 
@@ -102,7 +109,7 @@ const far = (p, q, d) => hypot(p.x - q.x, p.y - q.y) > d;
 
 function flow() {                                   // how the water itself is moving
   if (pond.stream) return { x: 0, y: pond.stream };
-  if (pond.wind) { const p = t % 560, w = floor(t / 560) % 2 ? -1 : 1; return { x: p > 330 ? w * .62 * sin((p - 330) / 230 * PI) : 0, y: 0 }; }
+  if (pond.wind) { const p = t % 560, w = floor(t / 560) % 2 ? -1 : 1; return { x: p > 330 ? w * .62 * (lv ? lv.wind : 1) * sin((p - 330) / 230 * PI) : 0, y: 0 }; }
   return { x: 0, y: 0 };
 }
 // The pond is a rounded box. shore() says how far inside it a point is, and which way the nearest bank lies.
@@ -124,12 +131,12 @@ const hidden = () => bed && !bed.spent && hypot(duck.x - bed.x, duck.y - bed.y) 
 function place(r, m, ok) { let p, n = 0; do p = { x: r() * W, y: TOP + 84 + r() * (H - TOP - BOT - 84) }; while (n++ < 60 && !(shore(p.x, p.y).d > m && ok(p))); keepIn(p, m); return p; }
 function newLost() {
   const r = (isDaily || lv) && mode === "play" ? seeded(seed + spawnNo * 7919) : Math.random; spawnNo++;
-  const mate = r() < (lv ? lv.mates : .4) && lost.find(l => l.s >= 0 && far(l, duck, 110) && !lost.some(o => o !== l && !far(o, l, 60)));      // siblings turn up together: worth one good loop
-  const clear = p => far(p, duck, 105) && stones.every(q => far(q, p, q.r + 42)) && far(bed, p, BED.r + 24) && (!lv || far(nest, p, 75) && p.y < H - BOT - 60 && (p.y < H - BOT - 130 || abs(p.x - W / 2) < W * .2)), a = r() * TAU;
+  const mate = r() < (lv ? lv.mates : .4) && lost.find(l => l.s >= 0 && far(l, duck, 110) && lost.filter(o => o !== l && !far(o, l, 60)).length < (lv && lv.group || 2) - 1);      // siblings turn up together: worth one good loop
+  const clear = p => far(p, duck, 105) && stones.every(q => far(q, p, q.r + 42)) && far(bed, p, BED.r + 24) && (!lv || far(nest, p, 75) && (lv.from === undefined || (lv.from ? W - p.x : p.x) < W * .55) && p.y < H - BOT - 60 && (p.y < H - BOT - 130 || abs(p.x - W / 2) < W * .2)), a = r() * TAU;
   const p = mate ? { x: mate.x + cos(a) * 38, y: mate.y + sin(a) * 38 } : place(r, 46, p => clear(p) && lost.every(l => far(l, p, 46)));
   let id = "sunny";
   if (!lv && r() < .15 && tally.got > 1) { const can = KINDS.filter(k => k.w && (k.pond === undefined || k.pond === pondNo)); let x = r() * can.reduce((a, k) => a + k.w, 0); for (const k of can) if ((x -= k.w) <= 0) { id = k.id; break; } }
-  keepIn(p, 34); p.y = max(p.y, TOP + 34); lost.push({ ...p, a: r() * TAU, s: 0, ph: r() * 9, id });
+  keepIn(p, 34); p.y = max(p.y, TOP + 34); lost.push({ ...p, a: r() * TAU, s: 0, ph: r() * 9, id, pal: lv && lv.group ? mate : null });
 }
 function newPike() {                                // it rises out of the deep, well away from her, with a warning
   const p = place(Math.random, 50, p => far(p, duck, 230) && stones.every(q => far(q, p, q.r + 30)) && far(bed, p, BED.r + 30));
@@ -141,7 +148,7 @@ function start(m, no = 0, daily = false, l = null) {
   lv = l; nest = null; homing = []; taught = 0;
   setWidth(lv ? lv.w : 400); mode = m; pondNo = no; pond = PONDS[no]; isDaily = daily; seed = lv ? hash(lv.id) : daySeed(); spawnNo = 0;
   lastEmpty = -99; spin = 0; reeling = false; t = score = shake = freeze = dying = 0; loops = []; parts = []; floats = []; leaves = []; pikes = []; line = []; lost = []; trail = []; fly = null; say = null;
-  tally = { got: 0, big: 0, most: 0, pikes: 0, trapped: 0, found: [], home: 0, chain: 0 };
+  tally = { got: 0, big: 0, most: 0, pikes: 0, trapped: 0, found: [], home: 0, chain: 0, fly: 0 };
   duck = { x: W / 2, y: H * .55, a: -PI / 2 }; steer = lead = 0; gas = speed = 1; tutor = m === "play" && !S.seen && !lv ? 1 : 0;
   if (lv) { nest = { x: lv.nest[0] ? W - 27 : 27, y: H * lv.nest[1], got: 0 }; }
   const r = daily || lv ? seeded(seed ^ 77) : Math.random;
@@ -178,7 +185,7 @@ function closeLoop(ring) {
   tally.big = max(tally.big, step); tally.most = max(tally.most, line.length);
   if (step >= 3) { floats.push({ x: W / 2, y: H * .3, s: ["Three at once!", "Four at once!", "Five at once!", "What a loop!"][min(3, step - 3)], col: "#fff", l: 1.5, z: 28 }); shake = 4; }
   for (const p of caught) { pikes.splice(pikes.indexOf(p), 1); tally.trapped++; points(PIKE.bounty * (pond.pikes ? 2 : 1) * m, p.x, p.y, "#a6ffdc"); burst(p.x, p.y, "#7fe3c4", 24, 4); note(180, .32, "sawtooth", .07, 640); shake = 7; freeze = 5; }
-  if (fly && inside(fly, ring)) { points(5 * m, fly.x, fly.y, "#c9f4ff"); burst(fly.x, fly.y, "#9be8ff", 16, 3); chime(8); chime(10, .08); fly = null; }
+  if (fly && inside(fly, ring)) { points(5 * m, fly.x, fly.y, "#c9f4ff"); burst(fly.x, fly.y, "#9be8ff", 16, 3); chime(8); chime(10, .08); tally.fly++; fly = null; }
   if (mult() > before) { tell(`Family of ${line.length}: ${["", "", "double", "triple", "four times the"][mult()]} points`, 150); [0, 2, 4, 5].forEach((n, i) => chime(n, .18 + i * .07)); }
   if (got.length) { quack(rnd(380, 460)); buzz(12); if (tutor) { tutor = tutor < 3 ? tutor + 1 : 0; if (!tutor) { S.seen = true; save(); tell("That's it. Go on!", 110); } } }
   return true;
@@ -235,6 +242,7 @@ function step() {
   if (lv && mode === "play") nestStep();
   for (const l of lost) {
     l.a += rnd(-.12, .12); l.x += cos(l.a) * .22 + F.x * .7; l.y += sin(l.a) * .22 + F.y * .7; l.s = min(1, l.s + .04);
+    if (l.pal && lost.includes(l.pal) && far(l, l.pal, 34)) { const a = atan2(l.pal.y - l.y, l.pal.x - l.x); l.x += cos(a) * .3; l.y += sin(a) * .3; }      // friends keep loosely together
     l.y = max(l.y, TOP + 34);                      // never behind the notch
     const b = shore(l.x, l.y), flowing = (F.x || F.y) && F.x * b.nx + F.y * b.ny > 0;
     if (b.d < 16 && flowing) { burst(l.x, l.y, "#ffffff", 5, 1.5); if (pond.stream) l.y = TOP + 100; else l.x = W - l.x; l.s = 0; keepIn(l, 26); } else if (b.d < 26 && !flowing) { keepIn(l, 26); l.a = atan2(-b.ny, -b.nx); }
@@ -244,7 +252,7 @@ function step() {
   else if (!tutor || mode !== "play") { if (lost.length < 4 + min(3, floor(tally.got / 14)) && t % 38 === 0) newLost(); }
   else if (!lost.length && t % 30 === 0) newLost();
   // a dragonfly now and then: worth having, gone in ten seconds
-  if (!fly && !tutor && (!lv || lv.fly) && t % 1300 === 900) fly = { ...place(Math.random, 70, p => far(p, duck, 130)), n: 600, ph: rnd(9) };
+  if (!fly && !tutor && (!lv || lv.fly) && (lv ? t % 840 === 240 : t % 1300 === 900)) fly = { ...place(Math.random, 70, p => far(p, duck, 130)), n: 600, ph: rnd(9) };
   if (fly) { fly.x += sin(t / 23 + fly.ph) * .8; fly.y += cos(t / 31 + fly.ph) * .7; keepIn(fly, 24); if (--fly.n <= 0) fly = null; }
   // pike
   const want = tutor || lv ? 0 : min(PIKE.most, pond.pikes ? (t < 420 ? 0 : t < 1300 ? 1 : 2) + floor(level() / PIKE.every) : tally.got >= PIKE.first || t > PIKE.after ? 1 + floor(level() / PIKE.every) : 0);
@@ -287,8 +295,9 @@ function bot() {
 }
 // A level's player: gathers a line of the size it wants, then goes home.
 function levelBot(want) {
-  if (lv.goal.loop > tally.big) {                        // needs two in one loop: circle the middle of the closest pair
-    let two = null, b = 62; for (const p of lost) for (const q of lost) if (p !== q && p.s > .5 && q.s > .5 && hypot(p.x - q.x, p.y - q.y) < b) { b = hypot(p.x - q.x, p.y - q.y); two = { ...p, x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }; }
+  if (lv.goal.fly > tally.fly && fly) { const all = lost; lost = [{ ...fly, s: 1 }]; bot(); lost = all; return; }
+  if (lv.goal.loop > tally.big) {                        // needs several in one loop: circle the middle of the closest ones
+    let two = null, b = 40; for (const p of lost) { const a = lost.filter(q => q.s > .5).sort((u, v) => hypot(u.x - p.x, u.y - p.y) - hypot(v.x - p.x, v.y - p.y)).slice(0, lv.goal.loop); if (a.length < lv.goal.loop) continue; const x = a.reduce((n, q) => n + q.x, 0) / a.length, y = a.reduce((n, q) => n + q.y, 0) / a.length, wide = max(...a.map(q => hypot(q.x - x, q.y - y))); if (wide < b) { b = wide; two = { ...p, s: 1, x, y }; } }
     const all = lost; if (two) lost = [two]; bot(); lost = all; return;
   }
   if (line.length < want) return bot();
@@ -396,16 +405,39 @@ function render() {
 }
 
 // ------------------------------------------------------------------ screens
-const show = id => { for (const s of ["home", "over", "album", "won", "ponds", "paused", "ready"]) $(s).hidden = s !== id; $("pause").hidden = !(id === null && mode === "play"); };
+const show = id => { for (const s of ["home", "over", "album", "won", "ponds", "paused", "ready", "map", "log"]) $(s).hidden = s !== id; $("pause").hidden = !(id === null && mode === "play"); };
 let look = 0;
 function home(i = S.pond) {
   look = clamp(i, 0, 6); if (!duck || mode !== "demo" || pondNo !== look) start("demo", look); show("home"); drawHome();
 }
 const ponds = (i = look) => { home(i); show("ponds"); };
 function drawLevels() {
-  const n = nextLevel(); tally = tally || {}; $("golevel").innerHTML = `Play<small>${levelName(n)}: ${goalText(n)}</small>`; $("levels").innerHTML = "";
-  LEVELS.forEach((l, i) => { const b = document.createElement("button"), k = nStars(l); b.disabled = !reached(i); b.setAttribute("aria-label", `${levelName(l)}, ${k} of 3 stars`); b.innerHTML = `${i + 1}<small>${"★".repeat(k)}<i>${"★".repeat(3 - k)}</i></small>`; b.onclick = () => playLevel(l); $("levels").append(b); });
+  const n = nextLevel(); $("golevel").innerHTML = `Play<small>${levelName(n)}: ${goalText(n)}</small>`;
+  $("tomap").innerHTML = `Levels<small>★ ${LEVELS.reduce((a, l) => a + nStars(l), 0)} of ${LEVELS.length * 3}</small>`;
 }
+// The map: a stream winding up from the first pond, drawn from LEVELS, so a new chapter needs nothing here.
+function map() {
+  if (mode !== "demo") home(S.pond); show("map"); const next = nextLevel(), STEP = 88, POND = 104, MIST = 170, chapters = [...new Set(LEVELS.map(l => l.pond))];
+  const tall = MIST + LEVELS.length * STEP + chapters.length * POND + 30, spots = [], pts = [], bands = []; let y = tall - 30;
+  for (const p of chapters) {
+    const from = y; y -= POND / 2; pts.push([180, y]); spots.push({ pond: p, y }); y -= POND / 2;
+    for (const l of LEVELS.filter(l => l.pond === p)) { const i = LEVELS.indexOf(l), x = 180 + 104 * sin(i * 1.15 + .6); y -= STEP / 2; pts.push([x, y]); spots.push({ l, i, x, y }); y -= STEP / 2; }
+    bands.push([PONDS[p].bank, y, from]);
+  }
+  pts.push([180, 90], [180, -20]); const d = pts.map(([x, y], i) => { if (!i) return `M180 ${tall + 20}L${x} ${y}`; const m = (pts[i - 1][1] + y) / 2; return `C${pts[i - 1][0]} ${m} ${x} ${m} ${x} ${y}`; }).join("");
+  const box = $("mapbox"); box.style.height = tall + "px"; box.innerHTML = `<svg width="360" height="${tall}" aria-hidden="true"><path d="${d}" stroke="#e8d6a4" stroke-width="42"/><path d="${d}" stroke="#4db4c2" stroke-width="32"/><path d="${d}" stroke="#ffffff2e" stroke-width="14"/></svg>`;
+  $("map").style.background = bands[0][0]; const land = document.createElement("div"); land.className = "land"; land.style.background = `linear-gradient(${[...bands].reverse().map(([col, a, b]) => `${col} ${a + 40}px, ${col} ${b - 40}px`).join(",")})`; box.prepend(land);      // each pond's own bank, scrolling with the stream
+  for (const q of spots) {
+    const b = document.createElement(q.l ? "button" : "div"); b.style.top = q.y + "px"; b.style.left = (q.l ? q.x : 180) + "px";
+    if (q.l) { const k = nStars(q.l); b.className = "stop" + (q.l === next ? " next" : ""); b.disabled = !reached(q.i); b.innerHTML = `${q.l.id.split("-")[1]}<small>${"★".repeat(k)}<i>${"★".repeat(3 - k)}</i></small>`; b.setAttribute("aria-label", `${levelName(q.l)}: ${goalText(q.l)}. ${b.disabled ? "Locked" : k + " of 3 stars"}`); b.onclick = () => playLevel(q.l); }
+    else { const a = LEVELS.filter(l => l.pond === q.pond); b.className = "lake"; b.style.background = `linear-gradient(${PONDS[q.pond].sky})`; b.innerHTML = `<b>${PONDS[q.pond].name}</b>★ ${a.reduce((n, l) => n + nStars(l), 0)} of ${a.length * 3}`; }
+    box.append(b);
+  }
+  const mist = document.createElement("div"); mist.className = "mist"; mist.textContent = "More ponds upstream"; box.append(mist);
+  box.querySelector(".next").scrollIntoView({ block: "center" });
+}
+// For tuning: hold the title for two seconds. Kept on this phone; it goes nowhere unless he shares it.
+const logText = () => "Duck Loop: level, stars, finishes / tries\n" + LEVELS.filter(l => S.tries[l.id]).map(l => `${l.id}  ${"★".repeat(nStars(l)).padEnd(3, "·")}  ${S.wins[l.id] || 0} / ${S.tries[l.id]}`).join("\n") + `\nLongest chain home: ${S.chain}`;
 function drawHome() {
   drawLevels();
   const p = PONDS[look], ok = open(look), d = PONDS[todaysPond()], done = S.last === dayKey(), alive = done || S.last === yesterday();
@@ -430,11 +462,12 @@ function finish() {
 }
 let overAt = 0;
 function won() {
-  const l = lv, was = stars(l), secs = floor(t / 60), now = 1 | (tally.chain >= l.star ? 2 : 0) | (secs <= l.time ? 4 : 0); mode = "over";
+  const l = lv, was = stars(l), wasDone = chapterDone(l.pond), wasOpen = PONDS.map((_, i) => open(i)), secs = floor(t / 60), now = 1 | (tally.chain >= l.star ? 2 : 0) | (secs <= l.time ? 4 : 0); mode = "over";
   S.stars[l.id] = was | now; S.wins[l.id] = (S.wins[l.id] || 0) + 1; const longest = tally.chain > S.chain && tally.chain > 1; S.chain = max(S.chain, tally.chain); S.seen = true; save();
-  const have = S.stars[l.id]; $("wname").textContent = levelName(l); $("wstars").innerHTML = [1, 2, 4].map(b => `<u class="${have & b ? "on" : ""}">★</u>`).join(""); $("wstars").setAttribute("aria-label", `${nStars(l)} of 3 stars`);
+  const have = S.stars[l.id]; $("wname").textContent = levelName(l); $("wstars").innerHTML = [1, 2, 4].map((b, i) => `<u class="${have & b ? "on" : ""}${now & ~was & b ? " new" : ""}" style="--i:${i}">★</u>`).join(""); $("wstars").setAttribute("aria-label", `${nStars(l)} of 3 stars`);
   $("wscore").textContent = `${score} point${score === 1 ? "" : "s"}${longest ? ` · longest chain yet: ${tally.chain}` : ""}`;
   $("wmiss").textContent = !(have & 2) ? `For another star, bring ${l.star} home in one trip.` : !(have & 4) ? `For the last star, finish in ${l.time} seconds. That took ${secs}.` : "All three stars!";
+  const news = []; if (chapterDone(l.pond) && !wasDone) news.push(`${PONDS[l.pond].name} finished!`); PONDS.forEach((p, i) => { if (open(i) && !wasOpen[i]) news.push(`${p.name} is open in Endless`); }); $("wnews").innerHTML = news.map(n => `<div>${n}</div>`).join("");
   const nx = LEVELS[LEVELS.indexOf(l) + 1]; $("wnext").hidden = !nx; $("wmore").hidden = !!nx; overAt = performance.now(); show("won");
 }
 function playLevel(l) { wake_audio(); letGo(); S.tries[l.id] = (S.tries[l.id] || 0) + 1; save(); start("play", l.pond, false, l);
@@ -448,7 +481,9 @@ function album() {
 }
 function play(no, daily) { wake_audio(); letGo(); start("play", no, daily); show(null); }
 const tooSoon = () => performance.now() - overAt < 350;
-$("golevel").onclick = () => playLevel(nextLevel()); $("toponds").onclick = () => ponds(); $("pback").onclick = () => home(look); $("wnext").onclick = () => { if (!tooSoon()) playLevel(LEVELS[LEVELS.indexOf(lv) + 1]); }; $("wagain").onclick = () => { if (!tooSoon()) playLevel(lv); }; $("whome").onclick = $("quit").onclick = () => { mode = "over"; home(S.pond); };
+$("golevel").onclick = () => playLevel(nextLevel()); $("toponds").onclick = () => ponds(); $("pback").onclick = () => home(look); $("wnext").onclick = () => { if (!tooSoon()) playLevel(LEVELS[LEVELS.indexOf(lv) + 1]); }; $("wagain").onclick = () => { if (!tooSoon()) playLevel(lv); }; $("whome").onclick = $("tomap").onclick = () => map(); $("mback").onclick = $("lback").onclick = () => home(S.pond); $("quit").onclick = () => { mode = "over"; if (lv) map(); else home(S.pond); };
+{ let hold; $("title").onpointerdown = () => { hold = setTimeout(() => { $("lognote").textContent = logText(); show("log"); }, 2000); }; for (const n of ["pointerup", "pointercancel"]) addEventListener(n, () => clearTimeout(hold)); }
+$("lshare").onclick = async () => { try { if (navigator.share) await navigator.share({ text: logText() }); else { await navigator.clipboard.writeText(logText()); $("lshare").textContent = "Copied"; } } catch { } };
 $("ready").onclick = setOff; $("pause").onclick = () => pause(); $("carry").onclick = () => carryOn(); $("restart").onclick = () => lv ? playLevel(lv) : play(pondNo, isDaily);
 $("prev").onclick = () => ponds(look - 1); $("next").onclick = () => ponds(look + 1);
 $("play").onclick = () => { S.pond = look; save(); play(look, false); }; $("daily").onclick = () => play(todaysPond(), true);
@@ -480,7 +515,7 @@ addEventListener("keydown", e => {
   else if (!arrow && !e.repeat && document.activeElement === document.body) { e.preventDefault(); if (!$("over").hidden) $("again").click(); else if (!$("won").hidden) $($("wnext").hidden ? "wagain" : "wnext").click(); else if (!$("ponds").hidden) $("play").click(); else if (!$("home").hidden) $("golevel").click(); }
 });
 addEventListener("keyup", e => keys.delete(e.code));
-addEventListener("contextmenu", e => e.preventDefault()); document.addEventListener("touchmove", e => { if (!e.target.closest("#album")) e.preventDefault(); }, { passive: false });
+addEventListener("contextmenu", e => e.preventDefault()); document.addEventListener("touchmove", e => { if (!e.target.closest("#album,#map,#log")) e.preventDefault(); }, { passive: false });
 const pause = () => { if (mode === "play") { mode = "paused"; letGo(); show("paused"); } };
 document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); else if (mode === "demo" && !$("home").hidden) drawHome(); }); addEventListener("blur", pause);
 function setWidth(w) { if (w !== W) { W = w; fit(); } }
