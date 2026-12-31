@@ -1,4 +1,4 @@
-// Duck Loop. One thumb: hold to curl right, let go to curl left. Crossing your own wake closes a loop, and every lost
+// Duck Loop. A thumb on the right turns her right, on the left turns her left (see SCHEMES). Crossing your own wake closes a loop, and every lost
 // duckling inside it joins the line. Rules are in step(), ponds in PONDS, the ducklings to collect in KINDS.
 "use strict";
 const TAU = Math.PI * 2, { sin, cos, abs, min, max, hypot, atan2, floor, PI, sign } = Math;
@@ -13,6 +13,13 @@ const SPEED = 2.15, PACE = { from: .64, per: .0075, most: 1.2 }, TURN = .043, GA
 const PIKE = { first: 10, after: 3000, every: 45, most: 4, speed: .5, top: 1.45, turn: .0105, lungeFrom: 40, bounty: 5 };
 
 const BED = { r: 56, low: 16, thin: 480, grow: 900 };      // the reeds: size, smallest, steps to thin out, steps to grow back
+
+const DRIFT = .45, EASE = 30, SETTLE = 5;                  // idle speed, steps to slow down or pick up, steps to wait between one thumb and two
+// What the hands mean: none, left, right, both. turn is -1, 0 or 1; go is how much of her speed she uses.
+const SCHEMES = {
+  both: { how: "Both thumbs: straight. One: turn", none: [0, DRIFT], two: [0, 1] },
+  letgo: { how: "Let go: straight. One thumb: turn", none: [0, 1], two: [0, DRIFT] },
+};
 
 const PONDS = [
   { name: "Lily Pond", about: "Still water. A good place to learn.", need: 0, bank: "#7dbb62", sky: ["#5cc6c9", "#2a8fa6"], pad: ["#3fae6d", "#54c27d"] },
@@ -45,7 +52,10 @@ const kind = id => KINDS.find(k => k.id === id) || KINDS[0];
 const KEY = "duck1.save", BLANK = { best: {}, saved: 0, album: {}, streak: 0, last: "", dayBest: 0, muted: false, seen: false, pond: 0 };
 let S = { ...BLANK };
 try { S = { ...BLANK, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch { }
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { } };
+// The controls trial (?trial): no pike, steady pace, switches at the top, and it never touches the saved scores.
+const TRIAL = new URLSearchParams(location.search).has("trial"), trial = { scheme: "both", width: 300 };
+if (TRIAL) try { const o = JSON.parse(localStorage.getItem("duck1.trial") || "{}"); if (SCHEMES[o.scheme]) trial.scheme = o.scheme; if ([300, 330, 400].includes(o.width)) trial.width = o.width; } catch { }
+const save = () => { if (TRIAL) return; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { } };
 const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const yesterday = () => { const d = new Date(); d.setDate(d.getDate() - 1); return dayKey(d); };
 const todaysPond = () => (new Date().getDay() + 6) % 7;                  // Monday is the Lily Pond, Sunday the Pike Hole
@@ -68,11 +78,11 @@ function quack(f = 420, v = .06) { note(f, .09, "sawtooth", v, f * .72); note(f 
 const buzz = ms => { try { navigator.vibrate && !S.muted && mode === "play" && navigator.vibrate(ms); } catch { } };
 
 // ------------------------------------------------------------------ the world
-const W = 400; let H = 720, K = 1, D = 1, TOP = 0, BOT = 0;
+let W = 400, H = 720, K = 1, D = 1, TOP = 0, BOT = 0;
 let mode = "demo", t = 0, score = 0, pond = PONDS[0], pondNo = 0, isDaily = false, rand = Math.random, spawnNo = 0, seed = 0;
-let duck, trail, line, lost, pikes, pads, stones, bed, loops, parts, floats, leaves, fly, shake = 0, freeze = 0, dying = 0, tally, held = false, tutor = 0, say = null;
+let duck, trail, line, lost, pikes, pads, stones, bed, loops, parts, floats, leaves, fly, shake = 0, freeze = 0, dying = 0, tally, steer = 0, lastSteer = -1, gas = 1, speed = 1, lead = 0, tutor = 0, say = null;
 const cv = $("game"), c = cv.getContext("2d");
-const pace = () => min(PACE.most, PACE.from + pondNo * .02 + level() * PACE.per);
+const pace = () => min(PACE.most, PACE.from + pondNo * .02 + (TRIAL ? 0 : level() * PACE.per)) * W / 400;      // slower in a small pond, which is drawn larger
 const gap = () => GAP / pace(), wakeLen = () => floor((200 + min(line.length, 30) * 5) / pace());      // both are distances, so they stretch when she is slow
 const mult = () => min(MAXMULT, 1 + floor(line.length / FAMILY));
 const level = () => tally.got + t / 260;            // how hard it is by now: ducklings rescued, plus one every four seconds or so
@@ -94,7 +104,7 @@ function keepIn(o, m) { const b = shore(o.x, o.y); if (b.d < m) { o.x -= b.nx * 
 // Mum never bounces: near a bank or a stone she is turned to swim along it, and leaves when the player curls away.
 function glide(d, nx, ny, T) {
   if (d > 54) return false; const off = angDiff(duck.a, atan2(ny, nx)); if (abs(off) >= PI / 2) return false;
-  const s = abs(off) < .12 ? (held ? 1 : -1) : sign(off); duck.a += s * min(PI / 2 - abs(off), T * (1.02 + 2.6 * (1 - max(0, d - 13) / 41))); return true;
+  const s = abs(off) < .12 ? lastSteer : sign(off); duck.a += s * min(PI / 2 - abs(off), T * (1.02 + 2.6 * (1 - max(0, d - 13) / 41))); return true;
 }
 const hidden = () => bed && !bed.spent && hypot(duck.x - bed.x, duck.y - bed.y) < bed.r + 5;
 function place(r, m, ok) { let p, n = 0; do p = { x: r() * W, y: TOP + 84 + r() * (H - TOP - BOT - 84) }; while (n++ < 60 && !(shore(p.x, p.y).d > m && ok(p))); keepIn(p, m); return p; }
@@ -114,10 +124,10 @@ function newPike() {                                // it rises out of the deep,
 }
 function tell(s, n = 150) { say = { s, n, of: n }; }
 function start(m, no = 0, daily = false) {
-  mode = m; pondNo = no; pond = PONDS[no]; isDaily = daily; seed = daySeed(); spawnNo = 0;
-  lastEmpty = -99; spin = 0; t = score = shake = freeze = dying = 0; loops = []; parts = []; floats = []; leaves = []; pikes = []; line = []; lost = []; trail = []; fly = null; say = null;
+  setWidth(TRIAL ? trial.width : 400); mode = m; pondNo = no; pond = PONDS[no]; isDaily = daily; seed = daySeed(); spawnNo = 0;
+  lastEmpty = -99; spin = 0; reeling = false; t = score = shake = freeze = dying = 0; loops = []; parts = []; floats = []; leaves = []; pikes = []; line = []; lost = []; trail = []; fly = null; say = null;
   tally = { got: 0, big: 0, most: 0, pikes: 0, trapped: 0, found: [] };
-  duck = { x: W / 2, y: H * .55, a: -PI / 2 }; held = false; tutor = m === "play" && !S.seen ? 1 : 0;
+  duck = { x: W / 2, y: H * .55, a: -PI / 2 }; steer = lead = 0; gas = speed = 1; tutor = m === "play" && !S.seen && !TRIAL ? 1 : 0;
   const r = daily ? seeded(seed ^ 77) : Math.random;
   bed = null; stones = []; bed = { ...place(r, 74, p => far(p, duck, 135)), r: BED.r, ph: r() * 9 };
   for (let i = 0; i < (pond.stones || 0); i++) stones.push({ ...place(r, 62, p => far(p, duck, 100) && far(p, bed, 112) && stones.every(q => far(p, q, 112))), r: 19 + r() * 10, ph: r() * 9 });
@@ -133,8 +143,8 @@ const area = r => abs(r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]; r
 function burst(x, y, col, n = 12, sp = 3) { for (let i = 0; i < n; i++) { const a = rnd(TAU), s = rnd(.3, 1) * sp; parts.push({ x, y, vx: cos(a) * s, vy: sin(a) * s, r: rnd(2, 4.5), col, l: 1 }); } }
 function points(n, x, y, col = "#fff6c4") { score += n; floats.push({ x, y, s: "+" + n, col, l: 1, z: min(34, 19 + n * .7) }); }
 
-let lastEmpty = -99, spin = 0, spinWay = false;      // spin: how far she has turned the same way without a change
-const dizzy = () => spin > TAU * 2.2;
+let lastEmpty = -99, spin = 0, reeling = false;      // spin: how far she has turned the same way; swimming straight unwinds it, turning back clears it
+const dizzy = () => reeling;
 function closeLoop(ring) {
   if (dizzy()) return false;
   const got = lost.filter(l => l.s > .5 && inside(l, ring)), caught = pikes.filter(p => !p.wait && inside(p, ring)), m = mult(), before = m;
@@ -168,12 +178,13 @@ function scatter(i, p) {
 function step() {
   if (freeze > 0) { freeze--; return; }
   t++; const F = flow(), k = pace(), T = (pond.turn || TURN) * k, V = SPEED * k;
-  if (held !== spinWay) { spinWay = held; spin = 0; }
-  const was = dizzy(); duck.a += held ? T : -T;
+  speed += clamp(gas - speed, -(1 - DRIFT) / EASE, (1 - DRIFT) / EASE);
+  if (steer && steer !== lastSteer) { lastSteer = steer; spin = 0; }
+  const was = dizzy(); duck.a += steer * T;
   let along = false; { const b = shore(duck.x, duck.y); along = glide(b.d, b.nx, b.ny, T); }
   for (const q of stones) { const dx = q.x - duck.x, dy = q.y - duck.y, d = hypot(dx, dy) || 1; if (glide(d - q.r, dx / d, dy / d, T)) along = true; }
-  if (!along) spin += T; if (dizzy() && !was && mode === "play") { tell("Dizzy! Turn the other way", 170); note(500, .5, "sine", .08, 250); }
-  duck.x += cos(duck.a) * V + F.x; duck.y += sin(duck.a) * V + F.y;
+  if (!steer) spin = max(0, spin - 2 * T); else if (!along) spin = min(TAU * 2.25, spin + T); reeling = spin > TAU * (was ? 1.2 : 2.2); if (dizzy() && !was && mode === "play") { tell("Dizzy! Turn the other way", 170); note(500, .5, "sine", .08, 250); }
+  duck.x += cos(duck.a) * V * speed + F.x; duck.y += sin(duck.a) * V * speed + F.y;
   for (const q of stones) { const dx = duck.x - q.x, dy = duck.y - q.y, d = hypot(dx, dy) || 1, g = q.r + 13; if (d < g) { duck.x = q.x + dx / d * g; duck.y = q.y + dy / d * g; } }
   keepIn(duck, 13);
   // the reeds hide her, but thin out while she is in them
@@ -181,12 +192,14 @@ function step() {
   if (hid && !bed.on) { note(260, .16, "triangle", .05, 200); if (pikes.length && mode === "play") tell("Hidden. The reeds won't last", 100); } bed.on = hid;
   if (bed.r <= BED.low) { if (!bed.spent && mode === "play") tell("The reeds are too thin to hide you", 120); bed.spent = true; } else if (bed.r > 36) bed.spent = false;
   if (F.x || F.y) for (const p of trail) { p.x += F.x; p.y += F.y; }
+  // the wake is measured in distance swum, not time, so the family keeps its spacing when she slows; lead is what she has swum past the last mark
+  lead += speed; const marked = lead > .999; if (marked) { lead = max(0, lead - 1);
   trail.unshift({ x: duck.x, y: duck.y, a: duck.a }); const cap = max(wakeLen(), floor(line.length * gap()) + 34); if (trail.length > cap) trail.length = cap;
   for (let i = 1, n = min(trail.length - 1, wakeLen()); i < n; i++) {
     if (trail[i].cut) break;                       // a loop that caught something uses up the wake behind it
     if (i >= 14 && crosses(trail[0], trail[1], trail[i], trail[i + 1])) { const ring = trail.slice(0, i + 1); if (area(ring) > 900) { if (closeLoop(ring)) trail[0].cut = true; break; } }
-  }
-  line.forEach((d, i) => { const w = trail[min(trail.length - 1, floor((i + 1) * gap() + 4 / k))]; d.x = lerp(d.x, w.x, .22); d.y = lerp(d.y, w.y, .22); d.a += angDiff(w.a, d.a) * .2; });
+  } }
+  line.forEach((d, i) => { const n = clamp(floor((i + 1) * gap() + 4 / k) - lead, 0, max(0, trail.length - 1)), a = trail[floor(n)], b = trail[min(trail.length - 1, floor(n) + 1)], f = n % 1; if (!a) return; const w = { x: lerp(a.x, b.x, f), y: lerp(a.y, b.y, f), a: a.a }; d.x = lerp(d.x, w.x, .22); d.y = lerp(d.y, w.y, .22); d.a += angDiff(w.a, d.a) * .2; });
   for (const l of lost) {
     l.a += rnd(-.12, .12); l.x += cos(l.a) * .22 + F.x * .7; l.y += sin(l.a) * .22 + F.y * .7; l.s = min(1, l.s + .04);
     l.y = max(l.y, TOP + 34);                      // never behind the notch
@@ -200,7 +213,7 @@ function step() {
   if (!fly && !tutor && t % 1300 === 900) fly = { ...place(Math.random, 70, p => far(p, duck, 130)), n: 600, ph: rnd(9) };
   if (fly) { fly.x += sin(t / 23 + fly.ph) * .8; fly.y += cos(t / 31 + fly.ph) * .7; keepIn(fly, 24); if (--fly.n <= 0) fly = null; }
   // pike
-  const want = tutor ? 0 : min(PIKE.most, pond.pikes ? (t < 420 ? 0 : t < 1300 ? 1 : 2) + floor(level() / PIKE.every) : tally.got >= PIKE.first || t > PIKE.after ? 1 + floor(level() / PIKE.every) : 0);
+  const want = tutor || TRIAL ? 0 : min(PIKE.most, pond.pikes ? (t < 420 ? 0 : t < 1300 ? 1 : 2) + floor(level() / PIKE.every) : tally.got >= PIKE.first || t > PIKE.after ? 1 + floor(level() / PIKE.every) : 0);
   if (pikes.length < want && t % (pond.pikes ? 170 : 240) === 0) newPike();
   for (const p of pikes) {
     if (p.wait > 0) { p.wait--; continue; }
@@ -215,7 +228,7 @@ function step() {
     if (hypot(nx - duck.x, ny - duck.y) < 18) { burst(duck.x, duck.y, "#fff", 30, 4.5); shake = 14; buzz([60, 40, 90]); note(300, .5, "triangle", .18, 70); quack(300, .1); if (mode === "demo") return start("demo", pondNo); mode = "dying"; dying = 62; return; }
     if (!p.cool || p.lunge) { const i = line.findIndex(q => hypot(nx - q.x, ny - q.y) < 13); if (i >= 0) scatter(i, p); }
   }
-  if (tutor === 1 && t === 30) tell("Hold: curl right. Let go: curl left.", 480);
+  if (tutor === 1 && t === 30) tell(scheme().how, 480);
   if (tutor === 2 && t % 400 === 0) tell("Cross your own wake to close the loop", 240);
 }
 function fx() {
@@ -225,21 +238,21 @@ function fx() {
   for (const l of leaves) { l.x += l.w * (2 + abs(F.x) * 5) * l.s; l.y += sin(t / 14 + l.a) * .7; l.a += .05; } leaves = leaves.filter(l => l.x > -20 && l.x < W + 20);
 }
 // The demo's player, also used by bin/check.mjs. It thinks as a person does: get a duckling to one side, then hold the turn.
-let plan = null;
+let plan = null; const toward = d => abs(d) < .05 ? 0 : sign(d);
 function bot() {
   const T = (pond.turn || TURN) * pace(), R = SPEED / (pond.turn || TURN), pk = pikes.find(p => !p.wait && hypot(p.x - duck.x, p.y - duck.y) < 92);
-  if (hidden() && pikes.some(p => !p.wait && hypot(p.x - duck.x, p.y - duck.y) < 170)) { plan = null; if (dizzy()) held = !held; return; }
-  if (pk && !bed.spent && bed.r > 34 && hypot(bed.x - duck.x, bed.y - duck.y) < 210) { plan = null; held = angDiff(atan2(bed.y - duck.y, bed.x - duck.x), duck.a) > 0; return; }
-  if (pk) { plan = null; held = angDiff(atan2(duck.y - pk.y, duck.x - pk.x), duck.a) > 0; return; }
-  if (plan && t >= plan.from && t < plan.until && trail[0] && !trail[0].cut) { held = plan.right; return; } plan = null;
+  if (hidden() && pikes.some(p => !p.wait && hypot(p.x - duck.x, p.y - duck.y) < 170)) { plan = null; if (dizzy()) steer = -steer || 1; return; }
+  if (pk && !bed.spent && bed.r > 34 && hypot(bed.x - duck.x, bed.y - duck.y) < 210) { plan = null; steer = toward(angDiff(atan2(bed.y - duck.y, bed.x - duck.x), duck.a)); return; }
+  if (pk) { plan = null; steer = toward(angDiff(atan2(duck.y - pk.y, duck.x - pk.x), duck.a)); return; }
+  if (plan && t >= plan.from && t < plan.until && trail[0] && !trail[0].cut) { steer = plan.right ? 1 : -1; return; } plan = null;
   const mid = k => ({ x: duck.x + cos(duck.a + k * PI / 2) * R, y: duck.y + sin(duck.a + k * PI / 2) * R }), fits = m => shore(m.x, m.y).d > R + 14;
-  for (const k of [1, -1]) { const m = mid(k); if (fits(m) && lost.some(l => l.s > .5 && hypot(l.x - m.x, l.y - m.y) < R - 13)) { plan = { right: k > 0, from: t, until: t + TAU / T + 14 }; held = plan.right; return; } }
+  for (const k of [1, -1]) { const m = mid(k); if (fits(m) && lost.some(l => l.s > .5 && hypot(l.x - m.x, l.y - m.y) < R - 13)) { plan = { right: k > 0, from: t, until: t + TAU / T + 14 }; steer = plan.right ? 1 : -1; return; } }
   let g = null, b = 1e9; for (const l of lost) { const d = hypot(l.x - duck.x, l.y - duck.y); if (d < b) { b = d; g = l; } } if (!g) return;
   const to = atan2(g.y - duck.y, g.x - duck.x), off = Math.asin(min(1, R * .9 / max(b, 1))), k = angDiff(to, duck.a) > 0 ? 1 : -1;
-  held = angDiff(to - k * off, duck.a) > 0;                              // aim to pass beside it, not over it
+  steer = toward(angDiff(to - k * off, duck.a));                              // aim to pass beside it, not over it
 }
 function tick() {
-  if (mode === "demo") { bot(); step(); } else if (mode === "play") step(); else if (mode === "dying") { if (--dying <= 0) finish(); }
+  if (mode === "demo") { bot(); step(); } else if (mode === "play") { readHands(); step(); } else if (mode === "dying") { if (--dying <= 0) finish(); }
   if (mode !== "paused") fx();
 }
 
@@ -317,15 +330,18 @@ function render() {
     c.drawImage(dark, 0, 0, W, H); for (const p of pikes) if (!p.wait) at(p.x, p.y, p.a, 1, () => { circ(17, -4, 2.6, p.lunge ? "#ff5b3a" : "#ffe14d"); circ(17, 4, 2.6, p.lunge ? "#ff5b3a" : "#ffe14d"); });
   }
   for (const p of parts) { c.globalAlpha = p.l; circ(p.x, p.y, p.r * p.l, p.col); }
-  for (const p of floats) { c.globalAlpha = min(1, p.l * 2); c.lineJoin = "round"; c.strokeStyle = "#0b3a4a88"; c.lineWidth = 4; c.font = `800 ${p.z}px ${FONT}`; c.textAlign = "center"; c.textBaseline = "middle"; const w = c.measureText(p.s).width / 2 + 8, x = clamp(p.x, w, W - w); c.strokeText(p.s, x, p.y); text(p.s, x, p.y, p.z, p.col); }
+  for (const p of floats) { c.globalAlpha = min(1, p.l * 2); c.lineJoin = "round"; c.strokeStyle = "#0b3a4a88"; c.lineWidth = 4; const z = p.z * W / 400; c.font = `800 ${z}px ${FONT}`; c.textAlign = "center"; c.textBaseline = "middle"; const w = c.measureText(p.s).width / 2 + 8, x = clamp(p.x, w, W - w); c.strokeText(p.s, x, p.y); text(p.s, x, p.y, z, p.col); }
   c.globalAlpha = 1; c.restore();
   if (mode === "play" || mode === "dying" || mode === "paused") {
-    const y = max(46, TOP + 34), under = duck.y < TOP + 92; hud = lerp(hud, under && mode === "play" ? .3 : 1, .15); c.globalAlpha = hud;      // the score floats on the water, and fades when Mum is under it
-    text(String(score), W / 2, y, 46);
-    const m = mult(), k = m >= MAXMULT ? 1 : (line.length % FAMILY) / FAMILY; at(W - 54, y, 0, 1, () => { c.lineWidth = 5; c.strokeStyle = "#ffffff44"; c.beginPath(); c.arc(0, 0, 19, 0, TAU); c.stroke(); c.strokeStyle = "#ffd84d"; c.beginPath(); c.arc(0, 0, 19, -PI / 2, -PI / 2 + TAU * k); c.stroke(); text("×" + m, 0, 1, 16); });
+    const u = W / 400, W4 = 400, y = max(46, TOP / u + 34), under = duck.y < TOP + 92 * u; c.save(); c.scale(u, u);      // always laid out 400 wide, so the words stay one size in every pond
+     hud = lerp(hud, under && mode === "play" ? .3 : 1, .15); c.globalAlpha = hud;      // the score floats on the water, and fades when Mum is under it
+    text(String(score), W4 / 2, y, 46);
+    const m = mult(), k = m >= MAXMULT ? 1 : (line.length % FAMILY) / FAMILY; at(W4 - 54, y, 0, 1, () => { c.lineWidth = 5; c.strokeStyle = "#ffffff44"; c.beginPath(); c.arc(0, 0, 19, 0, TAU); c.stroke(); c.strokeStyle = "#ffd84d"; c.beginPath(); c.arc(0, 0, 19, -PI / 2, -PI / 2 + TAU * k); c.stroke(); text("×" + m, 0, 1, 16); });
     at(44, y, -.5, 1.25, () => duckling("sunny")); c.textAlign = "left"; c.font = `800 20px ${FONT}`; c.fillText(String(line.length), 64, y + 1); c.globalAlpha = 1;
-    if (say) { const a = min(1, say.n / 20, (say.of - say.n) / 10 + .1); c.globalAlpha = a; c.font = `700 15px ${FONT}`; const w = c.measureText(say.s).width + 32; c.beginPath(); c.roundRect(W / 2 - w / 2, y + 34, w, 34, 17); c.fillStyle = "#0b2f3cc4"; c.fill(); text(say.s, W / 2, y + 52, 15, "#fff", 700); c.globalAlpha = 1; }
-    if (mode === "paused") { c.fillStyle = "#0b2f3c99"; c.fillRect(0, 0, W, H); text("Tap to carry on", W / 2, H / 2, 26); }
+    if (say) { const a = min(1, say.n / 20, (say.of - say.n) / 10 + .1); c.globalAlpha = a; c.font = `700 15px ${FONT}`; const w = c.measureText(say.s).width + 32; c.beginPath(); c.roundRect(W4 / 2 - w / 2, y + 34, w, 34, 17); c.fillStyle = "#0b2f3cc4"; c.fill(); text(say.s, W4 / 2, y + 52, 15, "#fff", 700); c.globalAlpha = 1; }
+    if (mode === "paused") { c.fillStyle = "#0b2f3c99"; c.fillRect(0, 0, W4, H / u); text("Tap to carry on", W4 / 2, H / u / 2, 26); }
+    if (TRIAL) for (const [bit, x, a] of [[1, 46, PI], [2, W4 - 46, 0]]) { const on = rawHands() & bit, v = (H - BOT) / u - 46; c.globalAlpha = on ? .55 : .16; circ(x, v, 30, "#fff"); c.globalAlpha = on ? 1 : .5; at(x, v, a, 1, () => poly([[-8, -12], [13, 0], [-8, 12]], on ? "#17384a" : "#fff")); c.globalAlpha = 1; }      // shows which thumbs are being counted
+    c.restore();
   }
 }
 
@@ -341,7 +357,7 @@ function drawHome() {
   $("dots").innerHTML = PONDS.map((_, k) => `<u class="${k === look ? "on" : ""}"></u>`).join(""); $("play").disabled = !ok; $("play").textContent = ok ? "Play" : "Locked";
   $("prev").style.visibility = look ? "" : "hidden"; $("next").style.visibility = look < 6 ? "" : "hidden";
   $("daily").innerHTML = `Today’s pond: ${d.name}<small>${[done ? "Best today " + S.dayBest : "New today", alive && S.streak ? S.streak + " day" + (S.streak > 1 ? "s" : "") + " running" : ""].filter(Boolean).join(" · ")}</small>`;
-  $("toalbum").textContent = `Ducklings ${KINDS.filter(k => S.album[k.id]).length} / ${KINDS.length}`; $("mute").textContent = S.muted ? "🔇" : "🔊";
+  $("how").textContent = scheme().how; $("toalbum").textContent = `Ducklings ${KINDS.filter(k => S.album[k.id]).length} / ${KINDS.length}`; $("mute").textContent = S.muted ? "🔇" : "🔊";
 }
 function finish() {
   mode = "over"; const lockedBefore = PONDS.findIndex((_, i) => !open(i)); S.saved += tally.got; const newKinds = tally.found.filter(id => !S.album[id]);
@@ -361,7 +377,7 @@ function album() {
   show("album"); const n = KINDS.filter(k => S.album[k.id]).length; $("acount").textContent = n === KINDS.length ? "You have found them all." : `${n} of ${KINDS.length} found. The rare ones glow.`; $("grid").innerHTML = "";
   for (const k of KINDS) { const has = S.album[k.id], d = document.createElement("div"), v = document.createElement("canvas"); if (!has) d.className = "no"; v.width = v.height = 168; v.style.width = v.style.height = "56px"; g2 = v.getContext("2d"); g2.setTransform(3, 0, 0, 3, 0, 0); at(27, 30, -.55, 1.75, () => duckling(k.id)); g2 = c; const b = document.createElement("b"); b.textContent = has ? k.name : "?"; d.append(v, b, k.where); $("grid").append(d); }
 }
-function play(no, daily) { wake_audio(); show(null); start("play", no, daily); }
+function play(no, daily) { wake_audio(); letGo(); show(null); start("play", no, daily); }
 $("prev").onclick = () => home(look - 1); $("next").onclick = () => home(look + 1);
 $("play").onclick = () => { S.pond = look; save(); play(look, false); }; $("daily").onclick = () => play(todaysPond(), true);
 $("again").onclick = () => { if (performance.now() - overAt > 350) play(pondNo, isDaily); }; $("tohome").onclick = () => home(S.pond); $("toalbum").onclick = album; $("aback").onclick = () => home(look);
@@ -369,22 +385,40 @@ $("mute").onclick = () => { S.muted = !S.muted; save(); drawHome(); };
 $("share").onclick = async () => { const s = `Duck Loop, ${isDaily ? "today’s pond (" + pond.name + ")" : pond.name}: ${score} points, a family of ${tally.most} 🦆`; try { if (navigator.share) await navigator.share({ text: s }); else { await navigator.clipboard.writeText(s); $("share").textContent = "Copied"; } } catch { } };
 
 // ------------------------------------------------------------------ input, size, clock
-const press = () => { wake_audio(); if (mode === "paused") { mode = "play"; last = performance.now(); } if (mode === "play") held = true; };
-cv.addEventListener("pointerdown", e => { e.preventDefault(); press(); });
-for (const n of ["pointerup", "pointercancel"]) addEventListener(n, () => { if (mode === "play") held = false; if (ac && ac.state !== "running") wake_audio(); });
-addEventListener("keydown", e => { if (e.code !== "Space" && e.code !== "Enter") return; if (mode === "play" || mode === "paused") { e.preventDefault(); if (!e.repeat) press(); } else if (!e.repeat && document.activeElement === document.body) { e.preventDefault(); if (!$("over").hidden) $("again").click(); else if (!$("home").hidden) $("play").click(); } });
-addEventListener("keyup", e => { if (e.code === "Space" && mode === "play") held = false; });
+// Each finger is followed by its own id, and its side is where it is now. Two on one side count as one.
+const fingers = new Map(), keys = new Set(), scheme = () => SCHEMES[TRIAL ? trial.scheme : "both"];
+let hands = 0, asked = 0, waited = 0, age = 99;       // bits: 1 left, 2 right. hands is what she obeys, asked is what the thumbs say now
+function rawHands() { const r = cv.getBoundingClientRect(), mid = r.left + r.width / 2; let b = 0; for (const x of fingers.values()) b |= x < mid ? 1 : 2; if (keys.has("ArrowLeft")) b |= 1; if (keys.has("ArrowRight")) b |= 2; return b; }
+function readHands() {                                // thumbs never land or lift together, so a change between one and two has to last
+  const r = rawHands(); age++; if (r !== asked) { asked = r; waited = 0; } else waited++;
+  const oneTwo = hands && r && (r === 3 || hands === 3), landing = r === 3 && age <= SETTLE;      // the second thumb of a pair just landing: obey at once
+  if (r !== hands && (!oneTwo || landing || waited >= SETTLE)) { hands = r; age = 0; }
+  [steer, gas] = hands === 3 ? scheme().two : hands ? [hands === 1 ? -1 : 1, 1] : scheme().none;
+}
+const letGo = () => { fingers.clear(); keys.clear(); hands = asked = 0; age = 99; };
+const press = () => { wake_audio(); if (mode === "paused") { mode = "play"; last = performance.now(); } };
+cv.addEventListener("pointerdown", e => { e.preventDefault(); if (e.isPrimary) fingers.clear(); press(); fingers.set(e.pointerId, e.clientX); });
+cv.addEventListener("touchstart", e => e.preventDefault(), { passive: false });      // a thumb by the left edge must not mean "back" in Safari
+addEventListener("pointermove", e => { if (fingers.has(e.pointerId)) fingers.set(e.pointerId, e.clientX); });
+for (const n of ["pointerup", "pointercancel"]) addEventListener(n, e => { fingers.delete(e.pointerId); if (ac && ac.state !== "running") wake_audio(); });
+addEventListener("keydown", e => {
+  const arrow = e.code === "ArrowLeft" || e.code === "ArrowRight"; if (!arrow && e.code !== "Space" && e.code !== "Enter") return;
+  if (mode === "play" || mode === "paused") { e.preventDefault(); if (!e.repeat) press(); if (arrow) keys.add(e.code); }
+  else if (!arrow && !e.repeat && document.activeElement === document.body) { e.preventDefault(); if (!$("over").hidden) $("again").click(); else if (!$("home").hidden) $("play").click(); }
+});
+addEventListener("keyup", e => keys.delete(e.code));
 addEventListener("contextmenu", e => e.preventDefault()); document.addEventListener("touchmove", e => { if (!e.target.closest("#album")) e.preventDefault(); }, { passive: false });
-const pause = () => { if (mode === "play") { mode = "paused"; held = false; } };
+const pause = () => { if (mode === "play") { mode = "paused"; letGo(); } };
 document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); else if (mode === "demo" && !$("home").hidden) drawHome(); }); addEventListener("blur", pause);
+function setWidth(w) { if (w !== W) { W = w; fit(); } }
 function fit() {
   const st = $("stage"), pr = document.createElement("div"), inset = v => { pr.style.height = `var(${v})`; return pr.getBoundingClientRect().height; };
   pr.style.cssText = "position:absolute;visibility:hidden;width:1px"; st.append(pr); const sat = inset("--sat"), sab = inset("--sab"); pr.remove();
   // Use only the height the page is given. iOS 27 keeps the status bar as a band of its own above home-screen apps
   // (WebKit bugs 301994, 313800), and asking for the whole screen there pushes the bottom of the pond out of sight.
-  const iw = innerWidth, ih = innerHeight, h0 = H; H = clamp(ih / iw * W, 640, 920); K = min(iw / W, ih / H); D = min(2.5, devicePixelRatio || 1); document.body.style.height = ih + "px";
+  const iw = innerWidth, ih = innerHeight, h0 = H; H = clamp(ih / iw * W, 1.6 * W, 2.3 * W); K = min(iw / W, ih / H); D = min(2.5, devicePixelRatio || 1); document.body.style.height = ih + "px";
   st.style.width = W * K + "px"; st.style.height = H * K + "px"; cv.width = Math.round(W * K * D); cv.height = Math.round(H * K * D); cv.style.width = W * K + "px"; cv.style.height = H * K + "px"; st.style.borderRadius = iw > W * K + 20 ? "26px" : 0;
-  st.style.setProperty("--z", min(1, H * K / 620, W * K / 330)); TOP = sat / K; BOT = sab / K * .6;
+  st.style.setProperty("--z", min(1, H * K / 620, W * K / 330)); TOP = (sat + (TRIAL ? 62 : 0)) / K; BOT = sab / K * .6;
   if (duck) { const s = H / h0; for (const o of [duck, ...trail, ...line, ...lost, ...pikes, ...pads, ...stones, bed]) o.y *= s; paintWater(); }
 }
 let last = performance.now(), acc = 0;
@@ -392,5 +426,10 @@ function frame(n) {
   let d = min(100, n - last); last = n; if (d > 14.5 && d < 19) d = 1000 / 60;      // a 60 Hz screen gets exactly one step a frame
   acc += d; while (acc >= 16.6) { tick(); acc -= 1000 / 60; } render(); requestAnimationFrame(frame);
 }
-fit(); addEventListener("resize", fit); home(open(S.pond) ? S.pond : 0); requestAnimationFrame(frame);
+function startTrial() {
+  for (const b of document.querySelectorAll("#trial button")) b.setAttribute("aria-pressed", String(trial[b.dataset.k]) === b.dataset.v);
+  letGo(); show(null); start("play", 0); tell(scheme().how, 420);
+}
+if (TRIAL) { $("trial").hidden = false; for (const b of document.querySelectorAll("#trial button")) b.onclick = () => { wake_audio(); trial[b.dataset.k] = b.dataset.k === "width" ? +b.dataset.v : b.dataset.v; try { localStorage.setItem("duck1.trial", JSON.stringify(trial)); } catch { } startTrial(); }; }
+fit(); addEventListener("resize", fit); if (TRIAL) startTrial(); else home(open(S.pond) ? S.pond : 0); requestAnimationFrame(frame);
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => { });

@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>Duck Loop</title>
 <meta name="robots" content="noindex,nofollow"><!-- unlisted until Rahul makes it public -->
-<meta name="description" content="Hold to curl right, let go to curl left. Swim a loop round the lost ducklings.">
+<meta name="description" content="Steer with your thumbs. Swim a loop round the lost ducklings.">
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Duck Loop"><meta name="theme-color" content="#7dbb62">
 <style>
@@ -34,12 +34,16 @@ button:focus-visible{outline:3px solid #ffd84d;outline-offset:2px}
 #album{background:#e4f3f0;overflow-y:auto;touch-action:pan-y}#album h2{font-size:28px;font-weight:850}#album>p{color:#54717e;margin:2px 0 14px;text-align:center}
 #grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;width:100%;max-width:360px}#grid div{background:#fffdf6;border-radius:18px;padding:8px 6px 10px;text-align:center;font-size:12px;color:#54717e;line-height:1.25}#grid b{display:block;font-size:14px;color:#17384a}#grid canvas{margin:0 auto}#grid .no canvas{filter:brightness(0);opacity:.16}
 #album .go{margin-bottom:10px}
+#trial{position:absolute;z-index:3;top:calc(var(--sat) + 8px);left:10px;right:10px;display:flex;justify-content:space-between;gap:8px}
+#trial div{display:flex;background:#0b2f3cb8;border-radius:14px;padding:3px}#trial button{min-height:44px;padding:0 12px;border-radius:11px;color:#fff;font-size:14px;white-space:nowrap}#trial button[aria-pressed=true]{background:#ffd84d;color:#17384a}
+@media (max-width:380px){#trial button{padding:0 9px;font-size:13px}}
 @media (max-height:640px){#home h1{margin-top:8px;font-size:44px}}
 </style></head><body>
 <div id="stage"><canvas id="game" aria-label="The pond"></canvas>
+<div id="trial" hidden><div role="group" aria-label="Swim straight by"><button data-k="scheme" data-v="both">Both thumbs</button><button data-k="scheme" data-v="letgo">Let go</button></div><div role="group" aria-label="Pond width"><button data-k="width" data-v="300">300</button><button data-k="width" data-v="330">330</button><button data-k="width" data-v="400">400</button></div></div>
 <section id="home" class="screen">
   <div class="icons"><button class="ico" id="mute" aria-label="Sound"></button></div>
-  <h1>Duck Loop</h1><p class="how">Hold to curl right. Let go to curl left.<br>Loop the lost ducklings.</p>
+  <h1>Duck Loop</h1><p class="how"><span id="how"></span><br>Loop the lost ducklings.</p>
   <div class="card" id="pond"><button class="arrow" id="prev" aria-label="Previous pond">‹</button><div><b id="pname"></b><span id="pabout"></span><i id="pbest"></i></div><button class="arrow" id="next" aria-label="Next pond">›</button><div id="dots"></div></div>
   <button class="go" id="play">Play</button>
   <button class="go alt" id="daily"></button>
